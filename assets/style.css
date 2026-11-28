@@ -778,8 +778,13 @@ table.ctable td.out{background:var(--oksoft);box-shadow:inset 0 0 0 1.5px var(--
   background:color-mix(in srgb,var(--card) var(--bg-card,100%),transparent)}
 :root[data-bg="on"] .hero{
   background:linear-gradient(135deg,color-mix(in srgb,var(--card) var(--bg-card,100%),transparent),color-mix(in srgb,var(--acsoft) var(--bg-card,100%),transparent))}
-:root[data-bg="on"]:not([data-theme="amoled"]) :is(.card,details,.tile,.meter-box,.hero,.topbar .back){
-  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+:root[data-bg="on"] :is(.card,details,.tile,.meter-box,.topbar .back){
+  backdrop-filter:blur(var(--bg-gl,8px)) saturate(150%);-webkit-backdrop-filter:blur(var(--bg-gl,8px)) saturate(150%)}
+:root[data-bg="on"] .hero{
+  backdrop-filter:blur(var(--bg-gl,8px)) saturate(140%);-webkit-backdrop-filter:blur(var(--bg-gl,8px)) saturate(140%)}
+/* ползунок на 0: размытия внутри блоков нет совсем */
+:root[data-bg="on"][data-gl="0"] :is(.card,details,.tile,.meter-box,.hero,.topbar .back){
+  backdrop-filter:none;-webkit-backdrop-filter:none}
 
 /* кнопки и поля (акцентные, ответы теста и переключатель тем не трогаем) */
 :root[data-bg="on"] button:not(.p,.on,.opt,.pocket-tab,.dd-btn):not(.tsw *,.bgp *,.topbar .back){
