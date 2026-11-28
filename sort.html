@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -234,6 +234,9 @@
     autoplay: 1100,
     render(canvas, step){
       canvas.classList.remove('compact');
+      /* шаг только со столбиками имеет фиксированную высоту: вертикальная прокрутка не нужна, иначе лишние пару пикселей дают скроллбар */
+      canvas.style.overflowY = step.html ? '' : 'hidden';
+      canvas.style.maxHeight = step.html ? '' : 'none';
       if(step.html){ canvas.innerHTML = step.html; if(step.hc) requestAnimationFrame(() => { canvas.scrollTop = canvas.scrollHeight; }); return; }
       S.renderSortStep(canvas, step);
       if(step.heap){
@@ -940,7 +943,7 @@
   function infoHTML(a){
     return `
       <h2>${S.esc(a.name)} — ${S.esc(a.ru)}</h2>
-      <p class="meta" style="margin:0 0 8px">${S.esc(a.idea)}</p>
+      <p class="meta" style="margin:0 0 8px">${a.idea}</p>
       <div class="algo-grid">
         <div class="algo-cell"><b>Лучший случай</b>${a.best}</div>
         <div class="algo-cell"><b>Средний / худший</b>${a.avg} / ${a.worst}</div>
@@ -976,7 +979,7 @@
     $('algoInfo').innerHTML = infoHTML(shown);
     const cd = curAlgo === 'quick' && qVer === 2 ? CODES.quick2 : curAlgo === 'select' && sVer === 2 ? CODES.select2 : curAlgo === 'radix' && rVer === 2 ? CODES.radix2 : CODES[curAlgo];
     pocket.setCode(cd ? cd.code : null, cd ? {title:'Код на C: ' + cd.name, desc:'Подсвечены строки текущего шага. <code>c</code> и <code>m</code> — счётчики сравнений и перемещений.', foot:cd.foot || ''} : undefined);
-    rec('Исходный массив', `Сортируем <b>${arr.length}</b> символов алгоритмом <b>${S.esc(algo.name)}</b>: <b>${arr.map(S.esc).join(' ')}</b>.<span class="l">${S.esc(shown.idea)}</span>`, {caption:'исходный порядок'});
+    rec('Исходный массив', `Сортируем <b>${arr.length}</b> символов алгоритмом <b>${S.esc(algo.name)}</b>: <b>${arr.map(S.esc).join(' ')}</b>.<span class="l">${shown.idea}</span>`, {caption:'исходный порядок'});
     algo.run(arr);
     player.setSteps(steps);
     $('mC').textContent = '0';

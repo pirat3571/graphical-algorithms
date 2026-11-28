@@ -1060,39 +1060,39 @@
   })();
   TS.initTheme();
 
-  /* ---------- Позиция курсора для подсветки краёв стекла ---------- */
+  /* ---------- Подсветка краёв стекла у курсора (AMOLED, мышь, анимации включены) ---------- */
   TS.initGlassCursor = function(){
     if(!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     const root = document.documentElement;
     const SEL = '.card,details,.meter-box,.hero,.tile,.topbar .back,button';
     const R = 300;
     let els = null, lit = new Set(), px = -1e4, py = -1e4, raf = 0;
-    /* список элементов кэшируем: пересобираем только при изменении DOM */
+    const active = () => root.dataset.theme === 'amoled' && root.dataset.motion !== 'off';
+    const off = el => { el.style.removeProperty('--gx'); el.style.removeProperty('--gy'); };
+    const clear = () => { lit.forEach(off); lit.clear(); };
+    /* список элементов кэшируем и пересобираем только при изменении DOM */
     new MutationObserver(() => { els = null; }).observe(document.body, {childList:true, subtree:true});
-    function clear(){
-      lit.forEach(el => { el.style.removeProperty('--gx'); el.style.removeProperty('--gy'); });
-      lit.clear();
-    }
     function apply(){
       raf = 0;
-      if(root.dataset.theme !== 'amoled' || root.dataset.motion === 'off'){ clear(); return; }
+      if(!active()){ clear(); return; }
       if(!els) els = Array.from(document.querySelectorAll(SEL));
-      const next = new Set();
+      /* сначала читаем все прямоугольники, потом пишем свойства: браузер не пересчитывает стили на каждом элементе */
+      const near = [];
       for(const el of els){
         const r = el.getBoundingClientRect();
         if(r.bottom < py - R || r.top > py + R || r.right < px - R || r.left > px + R) continue;
-        el.style.setProperty('--gx', px + 'px');
-        el.style.setProperty('--gy', py + 'px');
-        next.add(el);
+        near.push(el);
       }
-      lit.forEach(el => { if(!next.has(el)){ el.style.removeProperty('--gx'); el.style.removeProperty('--gy'); } });
+      const next = new Set(near);
+      near.forEach(el => { el.style.setProperty('--gx', px + 'px'); el.style.setProperty('--gy', py + 'px'); });
+      lit.forEach(el => { if(!next.has(el)) off(el); });
       lit = next;
     }
-    window.addEventListener('pointermove', e => {
-      px = e.clientX; py = e.clientY;
-      if(!raf) raf = requestAnimationFrame(apply);
-    }, {passive:true});
-    root.addEventListener('mouseleave', () => { px = py = -1e4; if(!raf) raf = requestAnimationFrame(apply); });
+    const kick = () => { if(!raf) raf = requestAnimationFrame(apply); };
+    window.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; kick(); }, {passive:true});
+    window.addEventListener('scroll', () => { if(active() && px > -1e3) kick(); }, {passive:true});
+    root.addEventListener('mouseleave', () => { px = py = -1e4; kick(); });
+    new MutationObserver(kick).observe(root, {attributes:true, attributeFilter:['data-theme', 'data-motion']});
   };
   TS.initGlassCursor();
 
@@ -1144,17 +1144,23 @@
       return base.toDataURL();
     }
 
-    let host = null, entries = [];
+    let host = null, entries = [], rt = null, ro = null;
+    const sizes = new Map();
+    const sizeOf = el => Math.round(el.offsetWidth) + 'x' + Math.round(el.offsetHeight);
     /* размытие hero идёт с ползунка «Размытие внутри блоков», когда включён свой фон */
     const bfOf = e => {
       const U = TS.userBg, on = document.documentElement.dataset.bg === 'on' && U;
       const px = on ? (U.meta.glass == null ? 8 : U.meta.glass) : 3;
-      return 'blur(' + px + 'px) saturate(140%) url(#' + e.id + ')';
+      return 'blur(' + px + 'px) saturate(170%) url(#' + e.id + ')';
     };
+    /* карта смещения рисуется под конкретный размер: если hero изменил размер (шрифты, перенос строк), строим заново */
+    if(typeof ResizeObserver === 'function') ro = new ResizeObserver(() => {
+      for(const [el, k] of sizes) if(sizeOf(el) !== k){ clearTimeout(rt); rt = setTimeout(build, 200); return; }
+    });
     function build(){
       try{
         if(host){ host.remove(); host = null; }
-        entries = [];
+        entries = []; sizes.clear(); if(ro) ro.disconnect();
         document.querySelectorAll('.hero').forEach(el => { el.style.backdropFilter = ''; el.style.webkitBackdropFilter = ''; });
         /* фильтр преломления дорогой: нужен только в AMOLED и только с мышью */
         if(document.documentElement.dataset.theme !== 'amoled' || document.documentElement.dataset.motion === 'off' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -1196,7 +1202,7 @@
           filter.appendChild(feImage);
           filter.appendChild(feDisp);
           host.appendChild(filter);
-          const ent = {el, id}; entries.push(ent);
+          const ent = {el, id}; entries.push(ent); sizes.set(el, sizeOf(el)); if(ro) ro.observe(el);
           const bf = bfOf(ent);
           el.style.backdropFilter = bf;
           el.style.webkitBackdropFilter = bf;
@@ -1205,7 +1211,6 @@
       }catch(e){}
     }
     build();
-    let rt = null;
     const upd = () => entries.forEach(e => { const b = bfOf(e); e.el.style.backdropFilter = b; e.el.style.webkitBackdropFilter = b; });
     document.addEventListener('tsglass', upd);
     document.addEventListener('tsbg', upd);
@@ -1251,7 +1256,12 @@
     const parts = [];
     readPalette();
     resize();
-    window.addEventListener('resize', resize);
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    window.addEventListener('resize', () => {
+      /* при прокрутке на телефоне меняется только высота окна (адресная строка): холст не пересоздаём, иначе фон дёргается */
+      if(coarse && window.innerWidth === W && window.innerHeight <= H) return;
+      resize();
+    });
     new MutationObserver(readPalette).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
     try{ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readPalette); }catch(e){}
 
