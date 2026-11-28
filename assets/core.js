@@ -515,7 +515,7 @@
       /* ---------- Свой фон: галерея фото в IndexedDB, настройки в localStorage ---------- */
   TS.initUserBg = function(){
     const DB = 'tree-site', META = 'tree-bg2', OLD = 'tree-bg', MAXN = 12;
-    const DEF = {dim:35, card:18, btn:0};
+    const DEF = {dim:35, card:18, btn:0, blur:0};
     const root = document.documentElement;
     const layer = document.createElement('div');
     layer.id = 'userBg';
@@ -606,6 +606,7 @@
       root.style.setProperty('--bg-dim', Math.abs(d));
       root.style.setProperty('--bg-card', (100 - meta.card) + '%');
       root.style.setProperty('--bg-btn', (100 - meta.btn) + '%');
+      root.style.setProperty('--bg-bn', meta.blur || 0);
     }
 
     function apply(){
@@ -875,16 +876,19 @@
       }
 
       /* ---- открытие/закрытие ---- */
-      let closeT = 0, liveUntil = 0, openedAt = -1e9;
-      const GRACE = 500;   /* столько мс после открытия клик по кнопке меню не закрывает */
-      const open = v => {
+      let closeT = 0, liveUntil = 0, openedAt = -1e9, guard = false;
+      const GRACE = 500;
+      const open = (v, auto) => {
         clearTimeout(closeT);
-        if(v && !box.classList.contains('open')) openedAt = performance.now();
+        if(v && !box.classList.contains('open')){ openedAt = performance.now(); guard = !!auto; }
+        if(!v) guard = false;
         box.classList.toggle('open', v);
         main.setAttribute('aria-expanded', String(v));
         if(!v) liveUntil = performance.now() + 1500;
       };
-      box.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse') open(true); });
+      box.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse') open(true, true); });
+      // ...
+      box.addEventListener('focusin', () => open(true, true));
       box.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse'){ clearTimeout(closeT); closeT = setTimeout(() => open(false), 220); } });
       /* если кликать по кнопке быстро дольше 5 секунд */
       let streakStart = 0, lastClick = 0, eggUntil = 0, eggTimer = 0;
@@ -905,7 +909,10 @@
           }, 110);
           return;
         }
-        if(box.classList.contains('open') && now - openedAt < GRACE) return;
+        
+        const shield = guard && box.classList.contains('open') && now - openedAt < GRACE;
+        guard = false;
+        if(shield) return;
         open(!box.classList.contains('open'));
       });
       box.addEventListener('focusin', () => open(true));
@@ -969,7 +976,7 @@
       fileIn.style.display = 'none';
       box.appendChild(fileIn);
 
-      const SL = [['dim', 'Затемнение / засветление', -90, 90], ['card', 'Прозрачность карточек', 0, 100], ['btn', 'Прозрачность кнопок и полей', 0, 100]];      const panel = document.createElement('div');
+      const SL = [['dim', 'Затемнение / засветление', -90, 90], ['blur', 'Размытие фона', 0, 24], ['card', 'Прозрачность карточек', 0, 100], ['btn', 'Прозрачность кнопок и полей', 0, 100]];      const panel = document.createElement('div');
       panel.className = 'bgp';
       panel.setAttribute('role', 'dialog');
       panel.setAttribute('aria-label', 'Свой фон');
@@ -981,7 +988,7 @@
       const isOpen = () => panel.classList.contains('open');
       const setPanel = v => { panel.classList.toggle('open', v); pbtn.setAttribute('aria-expanded', String(v)); };
 
-      const fmt = (k, v) => k === 'dim' && v > 0 ? '+' + v + '%' : v + '%';
+      const fmt = (k, v) => k === 'blur' ? v + ' px' : k === 'dim' && v > 0 ? '+' + v + '%' : v + '%';
       function syncSl(){
         panel.querySelectorAll('input[type=range]').forEach(r => {
           r.value = U.meta[r.dataset.k];
