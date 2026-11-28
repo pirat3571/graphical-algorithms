@@ -35,47 +35,57 @@
   --onac:#fff;
   color-scheme:dark;
 }
-:root[data-theme="amoled"] input:focus{border-color:white}
+/* ---------- Переменные, которые отличаются между темами ----------
+   Тема задаёт только значения. Правила компонентов ниже одинаковы для всех тем. */
+:root{
+  --btn-bg:var(--ac);--btn-fg:var(--onac);--btn-hov:brightness(1.07);
+  --link:var(--ac);--nav:var(--mut);
+  --hov:var(--ac);--hov-bd:var(--ac);--back-hov:var(--ac);--back-hov-bd:var(--ac);
+  --focus:var(--ac);--field:var(--bg);
+}
+:root[data-theme="dark"]{--link:#e4e7eb;--nav:#e4e7eb;--back-hov:#fff;--back-hov-bd:rgba(255,255,255,.55)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]):not([data-theme="amoled"]){--link:#e4e7eb;--nav:#e4e7eb;--back-hov:#fff;--back-hov-bd:rgba(255,255,255,.55)}
+}
+:root[data-theme="amoled"]{
+  --btn-bg:#fff;--btn-fg:#000;--btn-hov:brightness(.92);
+  --link:#f4f6fa;--nav:#f4f6fa;
+  --hov:#fff;--hov-bd:rgba(255,255,255,.55);--back-hov:#fff;--back-hov-bd:rgba(255,255,255,.55);
+  --focus:#fff;--field:rgba(255,255,255,.05);
+  --glass:blur(8px) saturate(160%);--glass-hero:blur(3px) saturate(170%);
+  --rim:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05),inset 1px 0 0 rgba(255,255,255,.1),inset -1px 0 0 rgba(255,255,255,.1);
+}
 :root[data-theme="amoled"] ::selection{background:rgba(228,232,240,.92);color:#000}
-:root[data-theme="amoled"] input,
-:root[data-theme="amoled"] select{background:rgba(255,255,255,.05)}
-:root[data-theme="amoled"] .scrub{background:transparent}
-/* перф: размытие фона у мелких элементов почти не видно, но пересчитывается каждый кадр */
-:root[data-theme="amoled"] button,
-:root[data-theme="amoled"] input,
-:root[data-theme="amoled"] select,
-:root[data-theme="amoled"] .topbar .back{
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
+
+/* ---------- Стекло ----------
+   --glass и --glass-hero задаёт тема; со своим фоном размытие берётся с ползунка (--bg-gl).
+   Размытие только у крупных поверхностей: у кнопок и полей оно почти не видно, а стоит дорого. */
+.card,details,.tile,.meter-box,.topbar .back{backdrop-filter:var(--glass,none);-webkit-backdrop-filter:var(--glass,none)}
+.hero{backdrop-filter:var(--glass-hero,var(--glass,none));-webkit-backdrop-filter:var(--glass-hero,var(--glass,none))}
+/* :where даёт нулевую специфичность: position:absolute у любой кнопки (миниатюры, переключатель) перебивает это без борьбы */
+:where(.card,details,.hero,.tile,.topbar .back,button){position:relative}
+@media (pointer:coarse){
+  :root[data-theme="amoled"]{--glass:none;--glass-hero:none}
 }
-.card,details,button,.tile,input,select,.meter-box,.topbar .back,.hero{
-  backdrop-filter:var(--glass,none);
-  -webkit-backdrop-filter:var(--glass,none);
+:root[data-bg="on"]{--glass:blur(var(--bg-gl,8px));--glass-hero:var(--glass)}
+:root[data-bg="on"][data-theme="amoled"]{--glass:blur(var(--bg-gl,8px)) saturate(160%);--glass-hero:var(--glass)}
+@media (pointer:coarse){
+  /* на телефоне размытие за блоками не больше 6 px: иначе прокрутка тормозит */
+  :root[data-bg="on"]{--glass:blur(min(var(--bg-gl,8px),6px))}
+  :root[data-bg="on"][data-theme="amoled"]{--glass:blur(min(var(--bg-gl,8px),6px)) saturate(160%)}
 }
-/* Liquid glass: светлый кант, блик сверху и подсветка края рядом с курсором */
-:root[data-theme="amoled"] .card,
-:root[data-theme="amoled"] details,
-:root[data-theme="amoled"] .hero,
-:root[data-theme="amoled"] .tile,
-:root[data-theme="amoled"] .topbar .back,
-:root[data-theme="amoled"] button{position:relative}
-:root[data-theme="amoled"] .card,
-:root[data-theme="amoled"] details,
-:root[data-theme="amoled"] .meter-box,
-:root[data-theme="amoled"] .hero,
-:root[data-theme="amoled"] .tile,
-:root[data-theme="amoled"] .topbar .back{
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.28),
-    inset 0 -1px 0 rgba(255,255,255,.05),
-    inset 1px 0 0 rgba(255,255,255,.1),
-    inset -1px 0 0 rgba(255,255,255,.1),
-    0 10px 30px rgba(0,0,0,.55);
+:root[data-bg="on"][data-gl="0"]{--glass:none;--glass-hero:none}
+
+/* ---------- AMOLED: кант и подсветка (liquid glass) ---------- */
+:root[data-theme="amoled"] :where(.card,details,.meter-box,.hero,.tile,.topbar .back){
+  box-shadow:var(--rim),0 10px 30px rgba(0,0,0,.55);
 }
-:root[data-theme="amoled"] button{box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
-/* Наведение в AMOLED: белая подсветка вместо синей */
+:root[data-theme="amoled"] :where(button){box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+:root[data-theme="amoled"] :where(button:not(.p):not(.on):hover:not(:disabled)){
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 18px rgba(255,255,255,.12);
+}
 :root[data-theme="amoled"] .tile:hover{
-  border-color:rgba(255,255,255,.55);
+  border-color:var(--hov-bd);
   box-shadow:
     inset 0 1px 0 rgba(255,255,255,.35),
     inset 0 -1px 0 rgba(255,255,255,.08),
@@ -84,78 +94,21 @@
     0 0 26px rgba(255,255,255,.13),
     0 10px 30px rgba(0,0,0,.55);
 }
-:root[data-theme="amoled"] button:not(.p):not(.on):hover:not(:disabled){
-  border-color:rgba(255,255,255,.55);
-  color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 18px rgba(255,255,255,.12);
-}
-:root[data-theme="amoled"] .topbar .back:hover{
-  color:#fff;
-  border-color:rgba(255,255,255,.55);
-}
-/* hero — liquid glass: размытие в CSS, преломление добавляет JS-фильтр под размер блока */
-:root[data-theme="amoled"] .hero{
-  backdrop-filter:blur(3px) saturate(170%);
-  -webkit-backdrop-filter:blur(3px) saturate(170%);
-}
-@media (pointer:coarse){
-  :root[data-theme="amoled"]{--glass:none}
-  :root[data-theme="amoled"] .hero{backdrop-filter:none;-webkit-backdrop-filter:none}
-}
-/* главные кнопки и активные вкладки в AMOLED — белые, не синие */
-:root[data-theme="amoled"] button.p{
-  background:#fff;
-  border-color:#fff;
-  color:#000;
-}
-:root[data-theme="amoled"] button.p:hover:not(:disabled){
-  color:#000;
-  filter:brightness(.92);
-}
-:root[data-theme="amoled"] .tab.on{
-  background:#fff;
-  border-color:#fff;
-  color:#000;
-}
-:root[data-theme="amoled"] .tab.on:hover{color:#000}
-/* Ссылки и кнопка «назад» в AMOLED — белые, не синие */
-:root[data-theme="amoled"] main a:not(.tile),
-:root[data-theme="amoled"] .topbar .back,
-:root[data-theme="amoled"] .topbar .crumb{color:#f4f6fa}
-:root[data-theme="amoled"] main a:not(.tile):hover,
-:root[data-theme="amoled"] .topbar .back:hover{color:#fff}
-
-/* Тёмная тема: ссылки и подпись возврата — светлые */
-:root[data-theme="dark"] main a:not(.tile),
-:root[data-theme="dark"] .topbar .back,
-:root[data-theme="dark"] .topbar .crumb{color:#e4e7eb}
-:root[data-theme="dark"] .topbar .back:hover{color:#fff;border-color:rgba(255,255,255,.55)}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]):not([data-theme="amoled"]) main a:not(.tile),
-  :root:not([data-theme="light"]):not([data-theme="amoled"]) .topbar .back,
-  :root:not([data-theme="light"]):not([data-theme="amoled"]) .topbar .crumb{color:#e4e7eb}
-  :root:not([data-theme="light"]):not([data-theme="amoled"]) .topbar .back:hover{color:#fff;border-color:rgba(255,255,255,.55)}
-}
+/* подсветка края у курсора: позицию пишет TS.initGlassCursor */
 @media (hover:hover) and (pointer:fine){
-:root[data-theme="amoled"] .card::after,
-:root[data-theme="amoled"] details::after,
-:root[data-theme="amoled"] .meter-box::after,
-:root[data-theme="amoled"] .hero::after,
-:root[data-theme="amoled"] .tile::after,
-:root[data-theme="amoled"] .topbar .back::after,
-:root[data-theme="amoled"] button::after{
-  content:"";
-  position:absolute;
-  inset:0;
-  border-radius:inherit;
-  padding:1.5px;
-  background:radial-gradient(240px 240px at var(--gx,-500px) var(--gy,-500px), rgba(255,255,255,.55), rgba(255,255,255,.1) 45%, rgba(255,255,255,0) 72%) fixed;
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;
-  mask-composite:exclude;
-  pointer-events:none;
-}
+  :root[data-theme="amoled"] :where(.card,details,.meter-box,.hero,.tile,.topbar .back,button)::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    padding:1.5px;
+    background:radial-gradient(240px 240px at var(--gx,-500px) var(--gy,-500px), rgba(255,255,255,.55), rgba(255,255,255,.1) 45%, rgba(255,255,255,0) 72%) fixed;
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;
+    mask-composite:exclude;
+    pointer-events:none;
+  }
 }
 *{box-sizing:border-box}
 html{scroll-padding-top:16px;background:var(--bg)}
@@ -163,11 +116,11 @@ body{margin:0;background:transparent;color:var(--tx);font:16px/1.5 system-ui,-ap
 #particleBg{position:fixed;top:0;left:0;z-index:-1;pointer-events:none}
 main{max-width:1000px;margin:0 auto;padding:16px 16px 48px}
 h1{font-size:26px;line-height:1.25;margin:6px 0 10px}
-a{color:var(--ac)}
+a{color:var(--link)}
 .topbar{max-width:1000px;margin:0 auto;padding:16px 16px 0;display:flex;align-items:center;gap:12px;font-size:14px}
-.topbar .back{color:var(--mut);text-decoration:none;padding:6px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--card);white-space:nowrap}
-.topbar .back:hover{color:var(--ac);border-color:var(--ac)}
-.crumb{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .back{color:var(--nav);text-decoration:none;padding:6px 11px;border:1px solid var(--bd);border-radius:9px;background:var(--card);white-space:nowrap}
+.topbar .back:hover{color:var(--back-hov);border-color:var(--back-hov-bd)}
+.crumb{color:var(--nav);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lead{color:var(--mut);margin:-4px 0 18px;max-width:78ch}
 .kicker{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--ac);font-weight:700}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -175,13 +128,14 @@ a{color:var(--ac)}
 .row{display:flex;gap:9px;flex-wrap:wrap;align-items:flex-end}
 .field{display:flex;flex-direction:column;gap:6px;flex:1 1 220px;min-width:150px}
 .field label{font-size:13px;color:var(--mut)}
-input,select{width:100%;padding:9px 11px;font:inherit;font-size:16px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)}
-input:focus,select:focus{outline:2px solid var(--acsoft);border-color:var(--ac)}
+input,select{width:100%;padding:9px 11px;font:inherit;font-size:16px;border:1px solid var(--bd);border-radius:9px;background:var(--field);color:var(--tx)}
+input:focus,select:focus{outline:2px solid var(--acsoft);border-color:var(--focus)}
 input[type=number]{max-width:130px}
 button{font:inherit;font-size:15px;padding:9px 14px;border:1px solid var(--bd);border-radius:9px;background:var(--card);color:var(--tx);cursor:pointer;transition:border-color .12s,color .12s,filter .12s;-webkit-user-select:none;user-select:none}
-button:hover:not(:disabled){border-color:var(--ac);color:var(--ac)}
-button.p{background:var(--ac);border-color:var(--ac);color:var(--onac);font-weight:600}
-button.p:hover:not(:disabled){color:var(--onac);filter:brightness(1.07)}
+button:hover:not(:disabled){border-color:var(--hov-bd);color:var(--hov)}
+button.p{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-fg);font-weight:600}
+button.p:hover:not(:disabled),.tab.on:hover{border-color:var(--btn-bg)}
+button.p:hover:not(:disabled){color:var(--btn-fg);filter:var(--btn-hov)}
 button:disabled{opacity:.38;cursor:default}
 .meta{color:var(--mut);font-size:13.5px}
 .meta b{color:var(--tx)}
@@ -312,8 +266,8 @@ table.dp td.cur{background:var(--acsoft);outline:2px solid var(--ac);outline-off
 table.cmp td:first-child,table.cmp th:first-child{text-align:left}
 table.cmp tr.best td{background:var(--oksoft)}
 .tabs{gap:8px;margin-bottom:12px}
-.tab.on{background:var(--ac);border-color:var(--ac);color:var(--onac);font-weight:600}
-.tab.on:hover{color:var(--onac)}
+.tab.on{background:var(--btn-bg);border-color:var(--btn-bg);color:var(--btn-fg);font-weight:600}
+.tab.on:hover{color:var(--btn-fg)}
 .pager{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px;font-size:14px}
 .pager a{text-decoration:none}
 .pager a:hover{text-decoration:underline}
@@ -597,7 +551,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .num button:first-child{border-right:1px solid var(--bd)}
 .num button:last-child{border-left:1px solid var(--bd)}
 .num button:hover:not(:disabled){color:var(--ac)}
-input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:22px!important;height:22px!important;max-width:none;padding:0;margin:0;border:1.5px solid var(--bd);border-radius:7px;background:var(--bg);display:inline-grid;place-content:center;cursor:pointer;transition:background .12s,border-color .12s}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:22px!important;height:22px!important;max-width:none;padding:0;margin:0;border:1.5px solid var(--bd);border-radius:7px;background:var(--field);display:inline-grid;place-content:center;cursor:pointer;transition:background .12s,border-color .12s}
 input[type=checkbox]:hover{border-color:var(--ac)}
 input[type=checkbox]:checked{background:var(--ac);border-color:var(--ac)}
 input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid var(--onac);border-width:0 2.4px 2.4px 0;transform:translate(0,-1px) rotate(45deg)}
@@ -650,7 +604,7 @@ body.pocket-open .sort-layout.keep-meter .meter-box{display:block;position:stati
 /* ---------- Выпадающий список ---------- */
 .dd{position:relative;width:100%}
 .dd-native{position:absolute!important;left:0;top:0;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;pointer-events:none}
-button.dd-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 12px;font-size:16px;line-height:1.35;background:var(--bg);border:1px solid var(--bd);border-radius:9px;color:var(--tx)}
+button.dd-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 12px;font-size:16px;line-height:1.35;background:var(--field);border:1px solid var(--bd);border-radius:9px;color:var(--tx)}
 button.dd-btn:hover:not(:disabled){color:var(--tx)}
 .dd-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dd-chev{flex:none;width:12px;height:8px;background:var(--chev) no-repeat center/12px 8px;transition:transform .2s}
@@ -763,7 +717,9 @@ table.ctable td.out{background:var(--oksoft);box-shadow:inset 0 0 0 1.5px var(--
 @media (max-width:560px){.tsw{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px))}}
 
 /* ---------- Свой фон ---------- */
-#userBg{position:fixed;inset:calc(var(--bg-bn,0) * -3px);z-index:-2;pointer-events:none;background:center/cover no-repeat;filter:blur(calc(var(--bg-bn,0) * 1px));opacity:0;transition:opacity .4s}:root[data-bg="on"] #userBg{opacity:1}
+/* высота в vh («большое» окно), а не inset:0: когда на телефоне прячется адресная строка, слой не пересоздаётся и не дёргается */
+#userBg{position:fixed;left:calc(var(--bg-bn,0) * -3px);top:calc(var(--bg-bn,0) * -3px);width:calc(100% + var(--bg-bn,0) * 6px);height:calc(100vh + var(--bg-bn,0) * 6px);z-index:-2;pointer-events:none;background:center/cover no-repeat;filter:blur(calc(var(--bg-bn,0) * 1px));opacity:0;transition:opacity .4s;transform:translateZ(0);will-change:transform;backface-visibility:hidden}
+:root[data-bg="on"] #userBg{opacity:1}
 #userBg::after{content:"";position:absolute;inset:0;background:var(--bg-ov,#000);opacity:var(--bg-dim,.35)}
 /* текст прямо на фоне: цвет по яркости фона (data-bgtone выставляет JS) */
 :root[data-bg="on"][data-bgtone="dark"] :is(main > h1,main > .lead,.section-title,.crumb,footer.note,.pager a){
@@ -778,19 +734,13 @@ table.ctable td.out{background:var(--oksoft);box-shadow:inset 0 0 0 1.5px var(--
   background:color-mix(in srgb,var(--card) var(--bg-card,100%),transparent)}
 :root[data-bg="on"] .hero{
   background:linear-gradient(135deg,color-mix(in srgb,var(--card) var(--bg-card,100%),transparent),color-mix(in srgb,var(--acsoft) var(--bg-card,100%),transparent))}
-:root[data-bg="on"] :is(.card,details,.tile,.meter-box,.topbar .back){
-  backdrop-filter:blur(var(--bg-gl,8px)) saturate(150%);-webkit-backdrop-filter:blur(var(--bg-gl,8px)) saturate(150%)}
-:root[data-bg="on"] .hero{
-  backdrop-filter:blur(var(--bg-gl,8px)) saturate(140%);-webkit-backdrop-filter:blur(var(--bg-gl,8px)) saturate(140%)}
-/* ползунок на 0: размытия внутри блоков нет совсем */
-:root[data-bg="on"][data-gl="0"] :is(.card,details,.tile,.meter-box,.hero,.topbar .back){
-  backdrop-filter:none;-webkit-backdrop-filter:none}
+
 
 /* кнопки и поля (акцентные, ответы теста и переключатель тем не трогаем) */
 :root[data-bg="on"] button:not(.p,.on,.opt,.pocket-tab,.dd-btn):not(.tsw *,.bgp *,.topbar .back){
   background-color:color-mix(in srgb,var(--card) var(--bg-btn,100%),transparent)}
 :root[data-bg="on"] :is(input:not([type=checkbox],[type=range]),select,button.dd-btn):not(.num *,.bgp *){
-  background-color:color-mix(in srgb,var(--bg) var(--bg-btn,100%),transparent)}
+  background-color:color-mix(in srgb,var(--field) var(--bg-btn,100%),transparent)}
 
   /* AMOLED: иконки обычных плиток тоже полупрозрачные, как у остальных */
 :root[data-theme="amoled"] .tile .ic{background:rgba(255,255,255,.09)}
@@ -826,3 +776,22 @@ table.ctable td.out{background:var(--oksoft);box-shadow:inset 0 0 0 1.5px var(--
 :root[data-motion="off"] *,
 :root[data-motion="off"] *::before,
 :root[data-motion="off"] *::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+
+/* ---------- Панель «Свой фон»: миниатюры и ползунки ----------
+   Раньше в AMOLED общее button{position:relative} перебивало position:absolute у кнопки-миниатюры,
+   и картинка прилипала к верху. Теперь позиция задана явно. */
+.bgp-grid{grid-template-columns:repeat(3,1fr)}
+.bgp-t{aspect-ratio:16/9}
+:root .bgp .bgp-pick{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.bgp-pick img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+:root .bgp .bgp-del{position:absolute;top:3px;right:3px}
+:root .bgp button::after{display:none}
+@media (max-width:560px){
+  .bgp{padding:12px}
+  .bgp-grid{grid-template-columns:repeat(4,1fr)}
+  .bgp-t{aspect-ratio:9/16}
+  .bgp-sl{gap:0;margin-top:10px}
+  .bgp-r span{font-size:12.5px}
+  .bgp-r .scrub{height:22px;margin:0 0 2px}
+  .bgp-f{margin-top:6px}
+}
