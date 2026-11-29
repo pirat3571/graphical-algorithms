@@ -27,7 +27,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
     <div class="row">
       <div class="field">
         <label for="inp">Исходный текст</label>
-        <input id="inp" value="АБРАКАДАБРА" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Например: АБРАКАДАБРА">
+        <input id="inp" value="КОДИРОВАНИЕ" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Например: АБРАКАДАБРА">
       </div>
       <div class="field">
         <label for="set">Символы для кодирования</label>
@@ -1271,7 +1271,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
   syncFields();
   $('go').onclick = build;
   $('ex').onclick = () => {
-    const pool = ['АБРАКАДАБРА','ИНФОРМАТИКА','ПРОГРАММИРОВАНИЕ','МАТЕМАТИКА','КОДИРОВАНИЕ','ХАФФМАН'];
+    const pool = ['АБРАКАДАБРА','ИНФОРМАТИКА','ПРОГРАММИРОВАНИЕ','МАТЕМАТИКА','КОДИРОВАНИЕ','ХАФФМАН','ГИЛБЕРТ МУР'];
     $('inp').value = pool[Math.floor(Math.random() * pool.length)];
     $('set').value = '';
     build();
