@@ -33,6 +33,10 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
         <label for="set">Символы для кодирования</label>
         <input id="set" maxlength="40" autocomplete="off" spellcheck="false" placeholder="по умолчанию первые 10">
       </div>
+      <div class="field" style="flex:0 1 240px">
+        <label for="adj">Поправка к вероятности</label>
+        <select id="adj"><option value="">К самой вероятной (по умолчанию)</option></select>
+      </div>
       <button class="p" id="go" type="button">Построить</button>
       <button id="ex" type="button">Пример</button>
     </div>
@@ -83,7 +87,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
 
   <details>
     <summary>Как оцениваются вероятности</summary>
-    <p>Кодируются символы из поля «Символы для кодирования» (если оно пустое, то первые 10 различных символов исходного текста). Вероятность символа оценивается по частоте: <code>p<sub>i</sub> = n<sub>i</sub> / N</code>, где n<sub>i</sub> — сколько раз символ встретился в тексте, N — сумма n<sub>i</sub> по кодируемым символам (остальные символы текста не учитываются). Значение округляется до двух знаков после запятой. Если после округления сумма отличается от 1, разница по одной сотой добавляется к самым вероятным символам (или вычитается у них), поэтому сумма p<sub>i</sub> всегда равна 1. Все дальнейшие расчёты (энтропия, длины, Крафт, L) ведутся по этим округлённым вероятностям.</p>
+    <p>Кодируются символы из поля «Символы для кодирования» (если оно пустое, то первые 10 различных символов исходного текста). Вероятность символа оценивается по частоте: <code>p<sub>i</sub> = n<sub>i</sub> / N</code>, где n<sub>i</sub> — сколько раз символ встретился в тексте, N — сумма n<sub>i</sub> по кодируемым символам (остальные символы текста не учитываются). Значение округляется до двух знаков после запятой. Если после округления сумма отличается от 1, разница по одной сотой добавляется к самым вероятным символам (или вычитается у них); в поле «Поправка к вероятности» можно выбрать другой символ, и поправка достанется ему, поэтому сумма p<sub>i</sub> всегда равна 1. Все дальнейшие расчёты (энтропия, длины, Крафт, L) ведутся по этим округлённым вероятностям.</p>
   </details>
 
   <details>
@@ -747,7 +751,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
     const diff = Math.abs(rawSum - 100) / 100;
     const probNote = rawSum === 100
       ? 'Изначальная сумма вероятностей получилась ровно 1.00, поправка не нужна. Сумма должна быть ровно 1: вероятности задают полное распределение, а энтропия, неравенство Крафта и накопленные вероятности Q рассчитаны именно на него.'
-      : `Изначальная сумма вышла ${f2(rawSum / 100)}, а не 1. Сумма вероятностей должна быть ровно 1: вероятности задают полное распределение, и от этого зависят энтропия, неравенство Крафта и накопленные вероятности Q (если сумма больше 1, Q выходит за [0; 1) и слова не помещаются в интервал). Поэтому разницу ${f2(diff)} ${rawSum > 100 ? 'вычитаем у самых вероятных символов' : 'прибавляем к самым вероятным символам'}: ${adjusted.map(e => `«<b>${esc(e.ch)}</b>» ${f2(e.ph0 / 100)} → ${f2(e.p)}`).join(', ')}. У них сотая доля даёт наименьшую относительную ошибку.`;
+      : `Изначальная сумма вышла ${f2(rawSum / 100)}, а не 1. Сумма вероятностей должна быть ровно 1: вероятности задают полное распределение, и от этого зависят энтропия, неравенство Крафта и накопленные вероятности Q (если сумма больше 1, Q выходит за [0; 1) и слова не помещаются в интервал). Поэтому разницу ${f2(diff)} ${DATA.custom ? (rawSum > 100 ? `вычитаем у выбранного вами символа «<b>${esc(DATA.custom)}</b>»` : `прибавляем к выбранному вами символу «<b>${esc(DATA.custom)}</b>»`) : (rawSum > 100 ? 'вычитаем у самых вероятных символов' : 'прибавляем к самым вероятным символам')}: ${adjusted.map(e => `«<b>${esc(e.ch)}</b>» ${f2(e.ph0 / 100)} → ${f2(e.p)}`).join(', ')}. ${DATA.custom ? 'Символ выбран в поле «Поправка к вероятности»; если у него нельзя вычесть всю разницу, остаток снимается у самых вероятных.' : 'У них сотая доля даёт наименьшую относительную ошибку.'}`;
     steps.push({
       title:'Вероятности символов',
       text:`Считаем частоты:<br>${entries.map(e => `«<b>${esc(e.ch)}</b>» встретился ${e.n} ${[2, 3, 4].indexOf(e.n % 10) >= 0 && [12, 13, 14].indexOf(e.n % 100) < 0 ? 'раза' : 'раз'} → p = ${e.n}/${N} ${e.adj ? `≈ ${f2(e.ph0 / 100)} → ${f2(e.p)} (поправка)` : `= ${f2(e.p)}`}`).join(',<br>')}.<span class="l">${probNote}</span><span class="l">Сумма вероятностей ${f2(sumP)}. Энтропия H = −Σp<sub>i</sub>·log₂p<sub>i</sub> = <b>${f2(ALL.H)}</b> бит — ниже средней длины любого кода не опуститься.</span>`,
@@ -1182,6 +1186,23 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
       + (isA ? `<div class="cmp-row cur"><span>Арифм.</span><span class="cr"><b>${f3(Lv)}</b><i>бит/символ</i></span></div>` : '');
   }
 
+  let adjSig = '';
+  function setAdjOptions(chars){
+    const sig = chars.join('|');
+    if(sig === adjSig) return;
+    adjSig = sig;
+    const old = $('adj'), cur = old.value, wrap = old.closest('.dd') || old;
+    const sel = document.createElement('select');
+    sel.id = 'adj';
+    sel.innerHTML = '<option value="">К самой вероятной (по умолчанию)</option>'
+      + chars.map(c => `<option value="${esc(c)}">«${esc(c)}»</option>`).join('');
+    if(chars.indexOf(cur) >= 0) sel.value = cur;
+    const parent = wrap.parentNode;
+    parent.replaceChild(sel, wrap);
+    S.enhanceSelects(parent);
+    sel.addEventListener('change', build);
+  }
+
   function build(){
     const allChars = S.parseChars($('inp').value, 60, true).chars.map(c => { const u = c.toUpperCase(); return [...u].length === 1 ? u : c; });
     const want = [...new Set(S.parseChars($('set').value, 40, true).chars.map(c => { const u = c.toUpperCase(); return [...u].length === 1 ? u : c; }))];
@@ -1205,9 +1226,16 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
     const N = chars.length;
     const countMap = new Map();
     chars.forEach(ch => countMap.set(ch, (countMap.get(ch) || 0) + 1));
+    setAdjOptions([...countMap.keys()]);
+    const adjCh = $('adj').value;
     const raw = [...countMap.entries()].map(([ch, n], i) => ({ch, n, i, ph:Math.round(n * 100 / N), ph0:Math.round(n * 100 / N)}));
     let diff = 100 - raw.reduce((a, e) => a + e.ph, 0);
     const byP = raw.slice().sort((a, b) => b.ph - a.ph || a.i - b.i);
+    const chosen = adjCh ? raw.find(e => e.ch === adjCh) : null;
+    if(chosen){
+      while(diff < 0 && chosen.ph > 1){ chosen.ph--; diff++; }
+      while(diff > 0){ chosen.ph++; diff--; }
+    }
     for(let k = 0; diff !== 0 && k < 1000; k++){
       const e = byP[k % byP.length];
       if(diff < 0){ if(e.ph > 1){ e.ph--; diff++; } } else { e.ph++; diff--; }
@@ -1223,7 +1251,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
     const RU = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ';
     const akey = c => { const k = RU.indexOf(c); return k >= 0 ? k : 100 + c.codePointAt(0); };
     const alpha = entries.slice().sort((a, b) => akey(a.ch) - akey(b.ch));
-    DATA = {chars, N, entries, sorted, alpha, skipped, missing};
+    DATA = {chars, N, entries, sorted, alpha, skipped, missing, custom: chosen && chosen.ph !== chosen.ph0 ? chosen.ch : null};
     MSG = null;
     ALL = {
       shannon:calcShannon(sorted),
