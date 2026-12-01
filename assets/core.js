@@ -450,21 +450,45 @@
         if(li.offsetTop < list.scrollTop) list.scrollTop = li.offsetTop - 4;
         else if(li.offsetTop + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = li.offsetTop + li.offsetHeight - list.clientHeight + 4;
       }
+      /* список выносится в body и позиционируется fixed: стекло (backdrop-filter) у карточек не должно перекрывать его кнопками */
+      function place(){
+        const r = btn.getBoundingClientRect(), h = list.offsetHeight;
+        const up = r.bottom + h + 12 > window.innerHeight && r.top > h + 12;
+        list.style.left = r.left + 'px';
+        list.style.width = r.width + 'px';
+        list.style.top = (up ? r.top - h - 6 : r.bottom + 6) + 'px';
+        list.classList.toggle('up', up);
+      }
+      let backT = 0;
       function open(){
         if(isOpen()) return;
-        wrap.classList.remove('up');
+        clearTimeout(backT);
         wrap.classList.add('open');
         btn.setAttribute('aria-expanded', 'true');
         const c = card(); if(c) c.classList.add('dd-up');
-        const r = btn.getBoundingClientRect();
-        if(r.bottom + list.offsetHeight + 12 > window.innerHeight && r.top > list.offsetHeight + 12) wrap.classList.add('up');
+        document.body.appendChild(list);
+        list.classList.add('pop');
+        place();
+        void list.offsetWidth;
+        list.classList.add('open');
         mark(sel.selectedIndex);
       }
       function close(){
+        if(!isOpen()) return;
         wrap.classList.remove('open');
+        list.classList.remove('open');
         btn.setAttribute('aria-expanded', 'false');
         const c = card(); if(c) c.classList.remove('dd-up');
+        clearTimeout(backT);
+        backT = setTimeout(() => {
+          if(isOpen()) return;
+          list.classList.remove('pop', 'up');
+          ['left', 'width', 'top'].forEach(k => list.style.removeProperty(k));
+          wrap.appendChild(list);
+        }, 200);
       }
+      window.addEventListener('scroll', () => { if(isOpen()) place(); }, true);
+      window.addEventListener('resize', () => { if(isOpen()) place(); });
       function pick(i){
         if(i < 0 || i >= sel.options.length) return;
         const changed = sel.selectedIndex !== i;
@@ -507,7 +531,7 @@
         if(li) pick(+li.dataset.i);
       });
       wrap.addEventListener('focusout', e => { if(!wrap.contains(e.relatedTarget)) close(); });
-      document.addEventListener('mousedown', e => { if(!wrap.contains(e.target)) close(); });
+      document.addEventListener('mousedown', e => { if(!wrap.contains(e.target) && !list.contains(e.target)) close(); });
     });
   };
   TS.enhanceSelects();

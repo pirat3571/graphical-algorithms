@@ -618,6 +618,10 @@ button.dd-btn:hover:not(:disabled){color:var(--tx)}
 .dd-list li.sel{font-weight:600;color:var(--ac)}
 .dd-list li.sel::after{content:"";flex:none;width:6px;height:11px;margin-top:-3px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .card.dd-up{position:relative;z-index:50}
+.dd-list.pop{position:fixed;right:auto;bottom:auto;margin:0;z-index:200}
+.dd-list.pop.open{opacity:1;visibility:visible;transform:none}
+.dd-list.pop.up{transform:translateY(6px) scale(.98);transform-origin:bottom}
+.dd-list.pop.up.open{transform:none}
 :root[data-theme="amoled"] .dd-list{background:#0c0e13;border-color:rgba(255,255,255,.3)}
 :root[data-theme="amoled"] .dd-list li.act{background:rgba(255,255,255,.1)}
 :root[data-theme="amoled"] .dd-list li.sel{color:#fff}
