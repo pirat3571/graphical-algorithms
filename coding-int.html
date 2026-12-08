@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кодирование целых чисел — Fixed + Variable, γ-код, ω-код, RLE</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="assets/favicon.ico">
+<style>
+.p-z{color:var(--mut)}.p-o{color:var(--ac)}.p-m{color:var(--ok)}.p-t{color:var(--bad)}.p-d{color:var(--mut);opacity:.4}
+.p-n{background:var(--acsoft);box-shadow:0 0 0 2px var(--ac);border-radius:4px}
+.sp{display:inline-block;width:.6em}
+.bl{font:700 22px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em;text-align:center;word-break:break-all;margin:8px 0}
+.bl small{display:block;font:500 12px/1.4 system-ui,sans-serif;letter-spacing:0;color:var(--mut)}
+tr.gs td{border-top:2px solid var(--tx)}
+.legend b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="back" href="coding.html">← Кодирование</a>
+  <span class="crumb">Кодирование целых чисел</span>
+</header>
+<main>
+  <h1>Кодирование целых чисел по шагам</h1>
+  <p class="lead">Число делится на порядок и мантиссу, а код строится из этих двух частей. Здесь разобраны код класса Fixed + Variable, γ-код и ω-код Элиаса, кодирование длин серий (RLE) и декодирование. Для каждого кода есть таблица кодовых слов и код на C.</p>
+
+  <section class="card">
+    <div class="row">
+      <div class="field" id="numsField">
+        <label for="nums">Целые числа через пробел</label>
+        <input id="nums" value="1 2 5 13" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Например: 1 2 5 13">
+      </div>
+      <div class="field" id="wField" style="flex:0 1 170px">
+        <label for="w">Ширина поля порядка w</label>
+        <input id="w" type="number" min="2" max="6" step="1" value="4">
+      </div>
+      <div class="field" id="hideField" style="flex:0 1 250px">
+        <label class="meta" style="display:flex;align-items:center;gap:8px;color:var(--tx)"><input type="checkbox" id="hide"> Не хранить старшую единицу</label>
+      </div>
+      <div class="field" id="bitsField" style="display:none">
+        <label for="bits">Битовая строка</label>
+        <input id="bits" value="0000001000001000000011000000001" maxlength="70" autocomplete="off" spellcheck="false" placeholder="Нули и единицы">
+      </div>
+      <div class="field" id="rleField" style="display:none;flex:0 1 230px">
+        <label for="rleMethod">Код для длин серий</label>
+        <select id="rleMethod"><option value="gamma">γ-код Элиаса</option><option value="omega">ω-код Элиаса</option></select>
+      </div>
+      <div class="field" id="decField" style="display:none;flex:0 1 230px">
+        <label for="decMethod">Каким кодом закодировано</label>
+        <select id="decMethod"><option value="gamma">γ-код Элиаса</option><option value="omega">ω-код Элиаса</option><option value="fv">Fixed + Variable</option></select>
+      </div>
+      <button class="p" id="go" type="button">Построить</button>
+      <button id="ex" type="button">Пример</button>
+    </div>
+    <div class="meta" id="note" style="margin-top:9px"></div>
+  </section>
+
+  <div class="row tabs wrap" id="tabs" role="tablist" aria-label="Код целых чисел">
+    <button type="button" class="tab on" data-tab="order">Порядок и мантисса</button>
+    <button type="button" class="tab" data-tab="fv">Fixed + Variable</button>
+    <button type="button" class="tab" data-tab="gamma">γ-код Элиаса</button>
+    <button type="button" class="tab" data-tab="omega">ω-код Элиаса</button>
+    <button type="button" class="tab" data-tab="rle">Длины серий (RLE)</button>
+    <button type="button" class="tab" data-tab="decode">Декодирование</button>
+  </div>
+
+  <section class="card" id="info"></section>
+  <div id="stage"></div>
+  <div class="search-info" id="stats"></div>
+
+  <details>
+    <summary>Порядок и мантисса</summary>
+    <p>Порядок числа равен количеству цифр в его двоичной записи без ведущих нулей, а мантисса — это эти цифры, начиная со старшей единицы. Например, <code>000001101</code>: порядок 4, мантисса <code>1101</code>. Число 0 имеет порядок 0 и пустую мантиссу.</p>
+  </details>
+  <details>
+    <summary>Классы Fixed + Variable и Variable + Variable</summary>
+    <p><b>Fixed + Variable.</b> На порядок отводится фиксированное число бит, значение порядка говорит, сколько бит занимает мантисса. Код можно строить по формулам или заранее хранить таблицу кодовых слов.</p>
+    <p><b>Variable + Variable.</b> Порядок записывается переменным числом бит: в γ-коде это нули перед мантиссой, в ω-коде это цепочка групп, каждая из которых задаёт длину следующей. Оба кода префиксные, разделители между числами не нужны.</p>
+  </details>
+  <details>
+    <summary>Кодирование длин серий (RLE)</summary>
+    <p>Битовая строка разбивается на серии нулей, каждая из которых оканчивается единицей. Кодируются длины серий. В γ- и ω-кодах нет слова для нуля, поэтому кодируется длина + 1, а декодер вычитает единицу. Метод выгоден, когда нулей много больше, чем единиц: P(0) ≫ P(1).</p>
+  </details>
+  <details>
+    <summary>Проверь себя: вопросы по теме</summary>
+    <div id="quiz"></div>
+  </details>
+
+  <nav class="pager">
+    <a href="coding.html">← Кодирование</a>
+    <a href="coding-letters.html">Побуквенное кодирование →</a>
+  </nav>
+</main>
+<script src="assets/core.js"></script>
+<script src="assets/quiz.js"></script>
+<script src="assets/algo.js"></script>
+<script src="assets/pocket.js"></script>
+<script>
+(function(){
+  'use strict';
+  const S = window.TreeSite, $ = S.$;
+  let cur = 'order', steps = [];
+
+  /* ---------- Код на C ---------- */
+  const L = (t, g) => [t, g || ''];
+  const ORD = [L('int order(unsigned n) {          /* число цифр без ведущих нулей */', 'ord'), L('    int m = 0;', 'ord'), L('    while (n > 0) { m++; n >>= 1; }', 'ord'), L('    return m;', 'ord'), L('}', 'ord'), L('')];
+  const PUT = [L('void put(unsigned x, int len) {  /* len младших бит x, старший первым */', 'put'), L('    for (int b = len - 1; b >= 0; b--)', 'put'), L("        putchar(((x >> b) & 1) ? '1' : '0');", 'put'), L('}', 'put'), L('')];
+  const CODES = {
+    order:{title:'Порядок и мантисса на C', desc:'Подсвечены строки текущего шага.', foot:'<b>m</b> — порядок, <b>n</b> — число. Мантисса — это <b>m</b> младших бит числа, то есть все цифры от старшей единицы.',
+      code:ORD.concat(PUT, [L('void split(unsigned n) {', 'man'), L('    int m = order(n);                  /* порядок */', 'man'), L('    printf("порядок %d, мантисса ", m);', 'man'), L('    put(n, m);                         /* мантисса */', 'man'), L('}', 'man')])},
+    fv:{title:'Fixed + Variable на C', desc:'Порядок в поле из w бит, затем мантисса. Подсвечены строки текущего шага.', foot:'<b>w</b> — ширина поля порядка, значение порядка не больше <b>2<sup>w</sup> − 1</b>. Если старшую единицу не хранить, мантисса пишется как <b>put(n, m - 1)</b>.',
+      code:ORD.concat(PUT, [L('void fv_encode(unsigned n, int w) {', 'sig'), L('    int m = order(n);', 'ord'), L('    put(m, w);                         /* порядок: w бит */', 'ordput'), L('    put(n, m);                         /* мантисса: m бит */', 'man'), L('}', 'sig')])},
+    gamma:{title:'γ-код Элиаса на C', desc:'Нули по числу «порядок − 1», затем двоичная запись числа. Подсвечены строки текущего шага.', foot:'Слова для нуля нет, число должно быть не меньше 1. Длина слова <b>2m − 1</b>.',
+      code:ORD.concat(PUT, [L('void gamma_encode(unsigned n) {', 'sig'), L('    int m = order(n);', 'ord'), L("    for (int i = 1; i < m; i++) putchar('0');   /* m - 1 нулей */", 'zeros'), L('    put(n, m);                         /* двоичная запись */', 'man'), L('}', 'man')])},
+    omega:{title:'ω-код Элиаса на C', desc:'Группы выписываются рекурсивно: каждая задаёт длину следующей. Подсвечены строки текущего шага.', foot:'<b>k = order(n) − 1</b> — значение предыдущей группы. Рекурсия доходит до группы «10» или «11» и возвращается, поэтому группы выводятся в порядке возрастания. Слово для единицы — просто <b>0</b>.',
+      code:ORD.concat(PUT, [L('void omega_groups(unsigned n) {', 'sig'), L('    unsigned k = order(n) - 1;         /* значение предыдущей группы */', 'rec'), L('    if (k > 1) omega_groups(k);', 'rec'), L('    put(n, order(n));                  /* группа, начинается с единицы */', 'put'), L('}', 'sig'), L(''), L('void omega_encode(unsigned n) {', 'sig'), L('    if (n > 1) omega_groups(n);', 'rec'), L("    putchar('0');                      /* конец кода */", 'term'), L('}', 'term')])},
+    rle:{title:'Кодирование длин серий на C', desc:'Подсчёт серий нулей и кодирование их длин. Подсвечены строки текущего шага.', foot:'Вместо <b>gamma_encode</b> можно взять <b>omega_encode</b>. Длина серии кодируется со сдвигом на 1, потому что слова для нуля нет.',
+      code:[L('void gamma_encode(unsigned n);       /* или omega_encode */'), L(''), L('void rle_encode(const char *s) {', 'sig'), L('    unsigned run = 0;                  /* длина текущей серии нулей */', 'sig'), L('    for (int i = 0; s[i] != 0; i++) {', 'loop'), L("        if (s[i] == '0') run++;", 'cnt'), L('        else {', 'code'), L('            gamma_encode(run + 1);      /* длина + 1 */', 'code'), L('            run = 0;', 'code'), L('        }', 'code'), L('    }', 'loop'), L('    if (run > 0) gamma_encode(run + 1); /* хвост без единицы */', 'tail'), L('}', 'sig')]},
+    decgamma:{title:'Декодирование γ-кода на C', desc:'Подсвечены строки текущего шага.', foot:'<b>p</b> — позиция в строке бит, передаётся по указателю и продвигается вперёд.',
+      code:[L('unsigned gamma_decode(const char *s, int *p) {', 'sig'), L('    int k = 0;', 'zeros'), L("    while (s[*p] == '0') { k++; (*p)++; }   /* считаем нули */", 'zeros'), L('    unsigned v = 0;', 'val'), L('    for (int i = 0; i <= k; i++)         /* читаем k + 1 бит */', 'val'), L("        v = v * 2 + (s[(*p)++] - '0');", 'val'), L('    return v;', 'val'), L('}', 'sig')]},
+    decomega:{title:'Декодирование ω-кода на C', desc:'Подсвечены строки текущего шага.', foot:'<b>n</b> — значение последней прочитанной группы, следующая группа на бит длиннее этого значения.',
+      code:[L('unsigned omega_decode(const char *s, int *p) {', 'sig'), L('    unsigned n = 1;', 'init'), L("    while (s[*p] == '1') {              /* 1 — следом группа */", 'loop'), L('        int len = n + 1;', 'grp'), L('        unsigned v = 0;', 'grp'), L('        for (int i = 0; i < len; i++)', 'grp'), L("            v = v * 2 + (s[(*p)++] - '0');", 'grp'), L('        n = v;', 'grp'), L('    }', 'loop'), L('    (*p)++;                              /* пропустить завершающий 0 */', 'term'), L('    return n;', 'term'), L('}', 'sig')]},
+    decfv:{title:'Декодирование Fixed + Variable на C', desc:'Подсвечены строки текущего шага.', foot:'<b>w</b> — ширина поля порядка. Если старшая единица не хранится, мантисса читается из <b>m − 1</b> бит, а перед ней дописывается единица.',
+      code:[L('unsigned fv_decode(const char *s, int *p, int w) {', 'sig'), L('    int m = 0;', 'ord'), L('    for (int i = 0; i < w; i++)         /* поле порядка */', 'ord'), L("        m = m * 2 + (s[(*p)++] - '0');", 'ord'), L('    unsigned v = 0;', 'man'), L('    for (int i = 0; i < m; i++)         /* мантисса */', 'man'), L("        v = v * 2 + (s[(*p)++] - '0');", 'man'), L('    return v;', 'man'), L('}', 'sig')]}
+  };
+  const pocket = S.mountPocket({key:'codingIntCodeOpen', title:'', code:CODES.order.code});
+  const codeKey = () => cur === 'decode' ? 'dec' + $('decMethod').value : cur;
+
+  const INFO = {
+    order:{name:'Порядок и мантисса', idea:'Целое число делится на две части. Порядок — число цифр двоичной записи без ведущих нулей, мантисса — значащие цифры, начиная со старшей единицы. Пример: 000001101 имеет порядок 4 и мантиссу 1101.', cells:[['Порядок', 'позиция старшей единицы'], ['Мантисса', 'цифры от старшей единицы'], ['Для нуля', 'порядок 0, мантисса пустая'], ['Зачем', 'основа всех кодов ниже']]},
+    fv:{name:'Код класса Fixed + Variable', idea:'На запись порядка отведено фиксированное число бит w. Значение порядка определяет, сколько бит займёт мантисса. Старшую единицу мантиссы можно не хранить: декодер знает, что она есть.', cells:[['Поле порядка', 'w бит, фиксировано'], ['Мантисса', 'переменной длины'], ['Ограничение', 'порядок ≤ 2<sup>w</sup> − 1'], ['Длина слова', 'w + m (или w + m − 1)']]},
+    gamma:{name:'γ-код Элиаса', idea:'Код класса Variable + Variable. Если в коде «нули по числу цифр + двоичная запись» исключить слово для нуля, можно убрать первый нуль во всех словах. Остаётся: нули в количестве «порядок − 1», затем двоичная запись числа.', cells:[['Порядок', 'закодирован нулями'], ['Мантисса', 'полная двоичная запись'], ['Ограничение', 'только числа ≥ 1'], ['Длина слова', '2m − 1']]},
+    omega:{name:'ω-код Элиаса', idea:'Слово для единицы — 0. Остальные слова состоят из групп, каждая начинается с единицы. Первая группа длиной 2 бита, длина каждой следующей равна значению предыдущей группы + 1. Конец задаёт нулевой бит. Последняя группа — мантисса, остальные лишь указывают её длину.', cells:[['Порядок', 'цепочка групп'], ['Мантисса', 'последняя группа'], ['Конец кода', 'нулевой бит'], ['Длина слова', 'растёт медленнее, чем у γ']]},
+    rle:{name:'Кодирование длин серий (RLE)', idea:'Битовая строка разбивается на серии нулей, каждая заканчивается единицей. Кодируются длины серий. Так как в γ- и ω-кодах нет слова для нуля, кодируется длина + 1.', cells:[['Серия', 'нули до очередной единицы'], ['Что кодируем', 'длина серии + 1'], ['Выгодно', 'когда P(0) ≫ P(1)'], ['Код длин', 'γ или ω по выбору']]},
+    decode:{name:'Декодирование', idea:'Все три кода префиксные, поэтому закодированные числа записаны подряд без разделителей. Декодер читает биты слева направо, определяет границу слова по самому коду и выдаёт число.', cells:[['γ-код', 'считаем нули, читаем k + 1 бит'], ['ω-код', 'читаем группы, пока не 0'], ['Fixed + Variable', 'w бит порядка, затем мантисса'], ['Разделители', 'не нужны']]}
+  };
+
+  /* ---------- Коды ---------- */
+  const bin = n => n.toString(2);
+  const bw = n => ([2, 3, 4].indexOf(n % 10) >= 0 && [12, 13, 14].indexOf(n % 100) < 0) ? 'бита' : 'бит';
+  const sp = (t, c) => `<span class="${c}">${t}</span>`;
+  const pH = parts => parts.filter(p => p.t !== '').map(p => sp(p.t, p.c)).join('<i class="sp"></i>');
+  const codeOf = parts => parts.map(p => p.t).join('');
+  const line = (parts, cap) => `<div class="bl">${pH(parts) || '—'}${cap ? `<small>${cap}</small>` : ''}</div>`;
+  const eFV = (n, w, hide) => { const b = n ? bin(n) : '', m = b.length; if(m >= (1 << w)) return null; return {m, b, parts:[{t:m.toString(2).padStart(w, '0'), c:'p-o'}, {t:hide && m ? b.slice(1) : b, c:'p-m'}]}; };
+  const eG = n => { const b = bin(n), k = b.length - 1; return {m:b.length, b, parts:[{t:'0'.repeat(k), c:'p-z'}, {t:b, c:'p-m'}]}; };
+  const eW = n => { const g = []; let k = n; while(k > 1){ const b = bin(k); g.unshift(b); k = b.length - 1; } const parts = g.map((t, i) => ({t, c:i === g.length - 1 ? 'p-m' : 'p-o'})); parts.push({t:'0', c:'p-t'}); return {groups:g, parts}; };
+
+  function table(list, enc){
+    let h = '<div class="ctable-wrap"><table class="ctable"><thead><tr><th>число</th><th>двоичная запись</th><th>кодовое слово</th><th>длина</th></tr></thead><tbody>', prev = -1;
+    list.forEach(n => {
+      const e = enc(n); if(!e) return;
+      const m = n ? bin(n).length : 0;
+      h += `<tr${prev >= 0 && m !== prev ? ' class="gs"' : ''}><td class="sym">${n}</td><td>${bin(n)}</td><td><span class="cw">${pH(e.parts)}</span></td><td>${codeOf(e.parts).length}</td></tr>`;
+      prev = m;
+    });
+    return h + '</tbody></table></div>';
+  }
+  const range = (a, b) => Array.from({length:b - a + 1}, (_, i) => a + i);
+  const bitline = (bits, a, b) => `<div class="bitline"><span class="d">${bits.slice(0, a)}</span><span class="c">${bits.slice(a, b)}</span>${bits.slice(b)}</div>`;
+
+  const player = S.mountPlayer($('stage'), {
+    autoplay:1300,
+    legend:'<span><b class="p-o">порядок</b></span><span><b class="p-m">мантисса</b></span><span><b class="p-z">нули</b></span><span><b class="p-t">конец (ω)</b></span>',
+    render(canvas, step){ canvas.classList.add('compact'); canvas.innerHTML = step.html || ''; },
+    onStep(step){ pocket.show(step.code || []); }
+  });
+
+  const fail = msg => { player.setSteps([{title:'Проверьте ввод', text:msg, html:''}]); $('stats').innerHTML = ''; };
+  const push = (title, text, html, code) => steps.push({title, text, html, code:code || []});
+
+  /* ---------- Вкладки ---------- */
+  function bOrder(nums){
+    const W = Math.max(8, Math.max.apply(null, nums.map(n => bin(n).length)) + 3);
+    push('Порядок и мантисса', 'Запишем число в двоичном виде в поле фиксированной ширины. Слева будут незначащие нули. Порядок — число цифр после них, мантисса — эти цифры.', line([{t:'000001101', c:'p-d'}], 'пример: 000001101 → порядок 4, мантисса 1101'), ['ord']);
+    nums.forEach(n => {
+      const b = n ? bin(n) : '', m = b.length;
+      push(`Число ${n}`, `В поле из ${W} разрядов: <b class="cw">${'0'.repeat(W - m) + b}</b>. Ведущие нули не значащие — отбрасываем. Остаётся <b>${m}</b> ${m === 1 ? 'цифра' : m >= 2 && m <= 4 ? 'цифры' : 'цифр'}: порядок = <b>${m}</b>, мантисса = <b class="cw">${b || '—'}</b>.${n ? '' : '<span class="l">У нуля нет значащих цифр: порядок 0, мантисса пустая.</span>'}`,
+        `<div class="bl"><span class="p-d">${'0'.repeat(W - m)}</span><span class="p-m">${b}</span><small>порядок ${m}</small></div>`, ['ord', 'man']);
+    });
+    let h = '<div class="ctable-wrap"><table class="ctable"><thead><tr><th>число</th><th>в поле из ' + W + ' бит</th><th>порядок</th><th>мантисса</th></tr></thead><tbody>';
+    nums.forEach(n => { const b = n ? bin(n) : ''; h += `<tr><td class="sym">${n}</td><td><span class="cw"><span class="p-d">${'0'.repeat(W - b.length)}</span><span class="p-m">${b}</span></span></td><td>${b.length}</td><td><span class="cw p-m">${b || '—'}</span></td></tr>`; });
+    push('Итог', 'Порядок показывает, где начинаются значащие цифры. Дальше коды различаются тем, как записывают порядок: в поле фиксированной ширины или переменным числом бит.', h + '</tbody></table></div>', ['man']);
+  }
+
+  function bFV(nums, w, hide){
+    push('Идея кода', `Порядок записывается в поле из <b>w = ${w}</b> бит, затем идёт мантисса. Порядок может быть до ${(1 << w) - 1}, то есть код охватывает числа до ${Math.pow(2, (1 << w) - 1) - 1}. ${hide ? 'Старшая единица мантиссы не хранится: она всегда есть и декодер её восстановит.' : 'Мантисса хранится целиком, включая старшую единицу.'}`,
+      line([{t:'0100', c:'p-o'}, {t:hide ? '101' : '1101', c:'p-m'}], hide ? 'порядок 4, мантисса 1101 без старшей единицы' : 'порядок 4, мантисса 1101'), ['sig']);
+    for(const n of nums){
+      const e = eFV(n, w, hide);
+      if(!e){ fail(`Число ${n} имеет порядок ${bin(n).length}, а поле из ${w} бит вмещает порядок до ${(1 << w) - 1}. Увеличьте ширину поля.`); return false; }
+      const o = e.parts[0].t, man = e.parts[1].t;
+      push(`Число ${n}: порядок`, `${n} = ${bin(n)}₂, цифр <b>${e.m}</b>, значит порядок m = <b>${e.m}</b>.`, line([{t:bin(n), c:'p-m'}], `порядок m = ${e.m}`), ['ord']);
+      push(`Число ${n}: поле порядка`, `Записываем m = ${e.m} в ${w} ${bw(w)}: <b class="cw">${o}</b>.`, line([e.parts[0]], `${w} ${bw(w)}`), ['ordput']);
+      push(`Число ${n}: мантисса`, `Дописываем мантиссу${hide && e.m ? ` без старшей единицы (${e.m - 1} ${bw(e.m - 1)})` : ` (${e.m} ${bw(e.m)})`}: <b class="cw">${man || '—'}</b>. Код числа: <b class="cw">${o + man}</b>, длина ${w} + ${man.length} = <b>${w + man.length}</b>.`, line(e.parts, `длина ${w + man.length}`), ['man']);
+    }
+    push('Таблица кодовых слов', 'Код можно не вычислять каждый раз, а хранить готовую таблицу. Горизонтальные линии отделяют группы с одним порядком.', table(range(0, 15), n => eFV(n, w, hide)), ['sig']);
+    return true;
+  }
+
+  function bGamma(nums){
+    push('Идея кода', 'Базовый код: нули по числу цифр, затем двоичная запись. Слова для нуля в нём нет, поэтому первый нуль во всех словах можно убрать. Так получается γ-код: нулей на один меньше порядка.',
+      `<div class="bl"><span class="p-z">00</span> <span class="p-m">10</span><small>базовый код числа 2</small></div>` + line(eG(2).parts, 'γ-код числа 2: первый нуль убран'), ['sig']);
+    nums.forEach(n => {
+      const e = eG(n);
+      push(`Число ${n}: порядок`, `${n} = ${bin(n)}₂, порядок m = <b>${e.m}</b>. Перед мантиссой ставим m − 1 = <b>${e.m - 1}</b> ${e.m - 1 === 1 ? 'нуль' : e.m - 1 >= 2 && e.m - 1 <= 4 ? 'нуля' : 'нулей'}.`, line([{t:bin(n), c:'p-m'}], `порядок ${e.m}`), ['ord']);
+      push(`Число ${n}: слово`, `Нули и мантисса вместе: <b class="cw">${codeOf(e.parts)}</b>. Длина 2·${e.m} − 1 = <b>${2 * e.m - 1}</b>. Декодер сначала считает нули, поэтому знает, сколько бит читать дальше.`, line(e.parts, `длина ${2 * e.m - 1}`), ['zeros', 'man']);
+    });
+    push('Таблица кодовых слов', 'Длина слова растёт при каждом удвоении числа: 1, 3, 3, 5, 5, 5, 5, 7, …', table(range(1, 16), eG), ['sig']);
+  }
+
+  function bOmega(nums){
+    push('Идея кода', 'Слово для единицы — 0. Для остальных чисел код строится справа налево. Записываем число, затем число, равное «длина − 1», и так далее, пока не получим 1. В конец ставится 0.', line([{t:'10', c:'p-o'}, {t:'100', c:'p-m'}, {t:'0', c:'p-t'}], 'число 4: группы 10 и 100, завершающий 0'), ['sig']);
+    nums.forEach(n => {
+      if(n === 1){ push('Число 1', 'Единица кодируется отдельно: слово <b class="cw">0</b>.', line(eW(1).parts), ['term']); return; }
+      const g = []; let k = n;
+      while(k > 1){
+        const b = bin(k); g.unshift(b);
+        const parts = g.map((t, i) => ({t, c:i === 0 ? 'p-n p-m' : 'p-o'})).concat([{t:'0', c:'p-t'}]);
+        push(`Число ${n}: k = ${k}`, `Записываем k = ${k} в двоичном виде: <b class="cw">${b}</b>. Её длина ${b.length}, значит следующее k = ${b.length} − 1 = <b>${b.length - 1}</b>.${b.length - 1 > 1 ? ' Это число ещё больше единицы, повторяем.' : ' Получили 1, группы закончились.'}`, line(parts, 'новая группа добавляется слева'), ['rec', 'put']);
+        k = b.length - 1;
+      }
+      const e = eW(n);
+      push(`Число ${n}: код`, `Дописываем завершающий нуль. Слово: <b class="cw">${codeOf(e.parts)}</b>, длина <b>${codeOf(e.parts).length}</b>. Последняя группа — мантисса, предыдущие задают её длину.`, line(e.parts, `длина ${codeOf(e.parts).length}`), ['term']);
+    });
+    push('Таблица кодовых слов', 'Для больших чисел слово короче, чем в γ-коде, но для малых чуть длиннее.', table(range(1, 16).concat([31, 32]), eW), ['sig']);
+  }
+
+  function bRLE(raw, method){
+    const bits = raw.replace(/\s/g, '');
+    if(!bits || !/^[01]+$/.test(bits) || bits.length > 64) return fail('Введите строку из нулей и единиц длиной до 64 символов.');
+    const enc = method === 'omega' ? eW : eG, name = method === 'omega' ? 'ω' : 'γ';
+    const runs = [];
+    for(let i = 0; i < bits.length;){ let j = i; while(j < bits.length && bits[j] === '0') j++; runs.push({a:i, b:j < bits.length ? j + 1 : j, len:j - i, term:j < bits.length}); i = runs[runs.length - 1].b; }
+    push('Входная строка', `Строка из <b>${bits.length}</b> бит. Серией считаем нули до очередной единицы, длина серии — число нулей в ней.`, bitline(bits, 0, 0), ['sig']);
+    push('Серии', `Длины серий: <b>${runs.map(r => r.len).join(' ')}</b>. Всего серий: ${runs.length}.${runs[runs.length - 1].term ? '' : ' Последняя серия не закончена единицей: это хвост из нулей.'}`,
+      `<div class="bl">${runs.map((r, i) => `<span class="${i % 2 ? 'p-o' : 'p-m'}">${bits.slice(r.a, r.b)}</span>`).join('<i class="sp"></i>')}<small>серии чередуются по цвету</small></div>`, ['cnt']);
+    push('Длина + 1', `В ${name}-коде нет слова для нуля, а длина серии может быть нулевой. Поэтому кодируем длину + 1: <b>${runs.map(r => r.len + 1).join(' ')}</b>.`, '', ['code']);
+    const done = []; let total = 0;
+    runs.forEach((r, i) => {
+      const e = enc(r.len + 1), c = codeOf(e.parts); total += c.length; done.push(e.parts);
+      push(`Серия ${i + 1}: длина ${r.len}`, `${r.len} + 1 = ${r.len + 1}, ${name}-код: <b class="cw">${c}</b> (${c.length} ${bw(c.length)}).`,
+        bitline(bits, r.a, r.b) + `<div class="bl">${done.map(pH).join('<i class="sp"></i>')}<small>код на данный момент: ${total} ${bw(total)}</small></div>`, ['loop', 'cnt', 'code'].concat(r.term ? [] : ['tail']));
+    });
+    const pc = Math.round(total / bits.length * 100);
+    push('Итог', `Было <b>${bits.length}</b> бит, стало <b>${total}</b> бит (${pc}% от исходной длины).<span class="l">${total < bits.length ? 'Строка сжалась: нулей в ней много.' : 'Строка не сжалась: серии слишком короткие.'} Чтобы декодер знал, где конец, нужна длина строки или завершающая единица.</span>`,
+      `<div class="bl">${done.map(pH).join('<i class="sp"></i>')}<small>${total} бит</small></div>`, ['tail']);
+    $('stats').innerHTML = `<span class="pill">Исходно: <b>${bits.length}</b> бит</span><span class="pill accent">Код: <b>${total}</b> бит</span><span class="pill ok">${pc}%</span>`;
+  }
+
+  function readFV(s, p, w, hide){
+    const o = s.slice(p, p + w), m = parseInt(o, 2); let q = p + w;
+    const man = s.slice(q, q + (hide && m ? m - 1 : m)); q += man.length;
+    const b = m ? (hide ? '1' + man : man) : '', v = b ? parseInt(b, 2) : 0;
+    return {v, end:q, note:`Первые ${w} ${bw(w)} <b class="cw">${o}</b> дают порядок ${m}. ${m ? `Читаем ${hide ? m - 1 : m} ${bw(hide ? m - 1 : m)} мантиссы: <b class="cw">${man || '—'}</b>${hide ? `, впереди дописываем единицу: ${b}` : ''}.` : 'Порядок 0: мантиссы нет, число равно 0.'}`, tags:['ord', 'man']};
+  }
+  function readG(s, p){
+    let k = 0, q = p; while(s[q] === '0'){ k++; q++; }
+    const b = s.slice(q, q + k + 1);
+    return {v:parseInt(b, 2), end:q + k + 1, note:`Считаем нули: <b>${k}</b>. Значит читаем ещё ${k + 1} ${bw(k + 1)} с единицы: <b class="cw">${b}</b>.`, tags:['zeros', 'val']};
+  }
+  function readW(s, p){
+    let n = 1, q = p; const notes = [];
+    while(true){
+      if(s[q] === '0'){ q++; notes.push(`бит 0 — конец, ответ <b>${n}</b>`); break; }
+      const len = n + 1, g = s.slice(q, q + len);
+      notes.push(`бит 1 — читаем группу из ${len} ${bw(len)}: <b class="cw">${g}</b> = ${parseInt(g, 2)}`);
+      n = parseInt(g, 2); q += len;
+    }
+    return {v:n, end:q, note:'Начинаем с n = 1. ' + notes.join('; ') + '.', tags:['init', 'loop', 'grp', 'term']};
+  }
+
+  function bDecode(nums, method, w, hide){
+    const enc = n => method === 'fv' ? eFV(n, w, hide) : method === 'gamma' ? eG(n) : eW(n);
+    const codes = [];
+    for(const n of nums){ const e = enc(n); if(!e) return fail(`Число ${n} не помещается в поле порядка из ${w} бит.`); codes.push(codeOf(e.parts)); }
+    const s = codes.join(''), name = {gamma:'γ-кодом', omega:'ω-кодом', fv:'Fixed + Variable'}[method];
+    push('Что получает декодер', `Числа <b>${nums.join(' ')}</b> закодированы ${name} и записаны подряд: <b>${s.length}</b> бит без разделителей. Декодер читает биты слева направо и сам находит границу каждого слова.`, bitline(s, 0, 0), ['sig']);
+    let p = 0; const out = [];
+    nums.forEach(() => {
+      const r = method === 'fv' ? readFV(s, p, w, hide) : method === 'gamma' ? readG(s, p) : readW(s, p);
+      out.push(r.v);
+      push(`Число ${out.length}: ${r.v}`, `${r.note} Прочитано ${r.end - p} ${bw(r.end - p)}. Выдано: <b>${out.join(' ')}</b>.`, bitline(s, p, r.end), r.tags);
+      p = r.end;
+    });
+    push('Готово', `Строка прочитана полностью: <b>${out.join(' ')}</b>${out.join(' ') === nums.join(' ') ? ', это совпадает с исходными числами' : ''}. Код префиксный, поэтому разделители не понадобились.`, bitline(s, s.length, s.length), ['term']);
+  }
+
+  /* ---------- Ввод и сборка ---------- */
+  function readNums(zeroOk){
+    const t = $('nums').value.trim().split(/[\s,;]+/).filter(Boolean);
+    if(!t.length) return {err:'Введите хотя бы одно число.'};
+    if(t.some(x => !/^\d+$/.test(x))) return {err:'Числа должны быть целыми и неотрицательными, записанными через пробел.'};
+    const nums = t.map(Number).slice(0, 8);
+    if(nums.some(n => n > 65535)) return {err:'Число не должно превышать 65535.'};
+    if(!zeroOk && nums.some(n => n === 0)) return {err:'В γ- и ω-кодах нет слова для нуля. Введите числа от 1 (для нуля кодируйте n + 1).'};
+    return {nums, cut:t.length > 8};
+  }
+
+  function build(){
+    steps = [];
+    const w = Math.max(2, Math.min(6, parseInt($('w').value, 10) || 4)); $('w').value = w;
+    const hide = $('hide').checked, dm = $('decMethod').value;
+    const k = codeKey();
+    pocket.setCode(CODES[k].code, {title:CODES[k].title, desc:CODES[k].desc, foot:CODES[k].foot});
+    const a = INFO[cur];
+    $('info').innerHTML = `<h2>${a.name}</h2><p class="meta" style="margin:0 0 8px">${a.idea}</p><div class="algo-grid">${a.cells.map(c => `<div class="algo-cell"><b>${c[0]}</b>${c[1]}</div>`).join('')}</div>`;
+    $('stats').innerHTML = '';
+    if(cur === 'rle'){ $('note').innerHTML = 'Серии нулей заканчиваются единицей. Пример из теории: 000000 1 00000 1 0000000 1 1 00000000 1 даёт 25 бит из 31.'; bRLE($('bits').value, $('rleMethod').value); if(steps.length) player.setSteps(steps); return; }
+    const zeroOk = cur === 'order' || cur === 'fv' || (cur === 'decode' && dm === 'fv');
+    const r = readNums(zeroOk);
+    if(r.err) return fail(r.err);
+    $('note').innerHTML = `Числа: <b>${r.nums.join(' ')}</b>${r.cut ? ' (взяты первые 8)' : ''}.`;
+    let ok = true;
+    if(cur === 'order') bOrder(r.nums);
+    else if(cur === 'fv') ok = bFV(r.nums, w, hide);
+    else if(cur === 'gamma') bGamma(r.nums);
+    else if(cur === 'omega') bOmega(r.nums);
+    else { bDecode(r.nums, dm, w, hide); if(!steps.length) return; }
+    if(ok === false) return;
+    player.setSteps(steps);
+    /* сравнение длин для введённых чисел */
+    const len = f => { let t = 0; for(const n of r.nums){ const e = f(n); if(!e) return null; t += codeOf(e.parts).length; } return t; };
+    const fv = len(n => eFV(n, w, hide)), g = r.nums.every(n => n > 0) ? len(eG) : null, om = r.nums.every(n => n > 0) ? len(eW) : null;
+    const pill = (t, v, c) => v === null ? '' : `<span class="pill${c ? ' ' + c : ''}">${t}: <b>${v}</b> бит</span>`;
+    $('stats').innerHTML = cur === 'order' ? '' : pill('Fixed + Variable', fv, cur === 'fv' ? 'accent' : '') + pill('γ-код', g, cur === 'gamma' ? 'accent' : '') + pill('ω-код', om, cur === 'omega' ? 'accent' : '');
+  }
+
+  function sync(){
+    const show = (id, v) => { $(id).style.display = v ? '' : 'none'; };
+    const fvDec = cur === 'decode' && $('decMethod').value === 'fv';
+    show('numsField', cur !== 'rle'); show('wField', cur === 'fv' || fvDec); show('hideField', cur === 'fv' || fvDec);
+    show('bitsField', cur === 'rle'); show('rleField', cur === 'rle'); show('decField', cur === 'decode');
+  }
+
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]'); if(!b) return;
+    cur = b.dataset.tab;
+    [...$('tabs').querySelectorAll('.tab')].forEach(x => x.classList.toggle('on', x === b));
+    sync(); build();
+  });
+  $('go').onclick = build;
+  ['nums', 'bits', 'w'].forEach(id => $(id).addEventListener('keydown', e => { if(e.key === 'Enter') build(); }));
+  ['hide', 'rleMethod'].forEach(id => $(id).addEventListener('change', build));
+  $('decMethod').addEventListener('change', () => { sync(); build(); });
+  $('ex').onclick = () => {
+    if(cur === 'rle'){
+      let s = ''; for(let i = 0; i < 5; i++) s += '0'.repeat(Math.floor(Math.random() * 9)) + '1';
+      $('bits').value = s;
+    } else $('nums').value = Array.from({length:5}, () => 1 + Math.floor(Math.random() * (Math.random() < .5 ? 16 : 70))).join(' ');
+    build();
+  };
+  sync(); build();
+})();
+</script>
+<script>TreeSite.mountQuiz(TreeSite.$('quiz'), {title: 'Вопросы', items: TreeSite.PAGE_QUIZ.codingint});</script>
+</body>
+</html>
