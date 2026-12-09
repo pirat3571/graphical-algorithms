@@ -12,6 +12,20 @@
     return a;
   };
 
+  /* Раскрыть блок с мини-тестом и прокрутить к нему */
+  TS.openQuiz = function(){
+    const el = document.getElementById('quiz');
+    if(!el) return;
+    const box = el.closest('details');
+    if(box) box.open = true;
+    const target = box || el;
+    requestAnimationFrame(() => target.scrollIntoView({behavior: TS.motionOff && TS.motionOff() ? 'auto' : 'smooth', block: 'start'}));
+  };
+  /* ссылка вида страница.html#quiz сразу открывает мини-тест */
+  const fromHash = () => { if(location.hash === '#quiz') TS.openQuiz(); };
+  window.addEventListener('load', fromHash);
+  window.addEventListener('hashchange', fromHash);
+
   TS.mountQuiz = function(el, cfg){
     let qs = [];
     function start(){
