@@ -18,7 +18,6 @@
 :root .fb-link{border:0;background:none;box-shadow:none;padding:2px 0;min-height:0;font-size:inherit;color:var(--tx);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;border-radius:4px}
 :root .fb-link:hover:not(:disabled){color:var(--ac);border-color:transparent;box-shadow:none}
 :root .fb-link::after{display:none}
-html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
 .fb-ov{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.45);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
 .fb-ov.on{opacity:1;visibility:visible}
 .fb-panel{--fb-fill:#faf9f5;--fb-ring:#8f8663;position:relative;width:min(460px,100%);max-height:calc(100dvh - 32px);display:flex;color:var(--tx);transform:translateY(14px) scale(.92);transition:transform .45s cubic-bezier(.2,1.35,.4,1)}
@@ -32,7 +31,7 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
 .fb-in h2{margin:0 0 4px;font-size:19px}
 .fb-in .fb-sub{margin:0 0 14px;color:var(--mut);font-size:13.5px;line-height:1.45}
 .fb-in label.fb-l{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
-.fb-in textarea{width:100%;min-height:120px;max-height:40vh;resize:vertical;padding:9px 11px;font:inherit;font-size:16px;line-height:1.45;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)}
+.fb-in textarea{overscroll-behavior:contain;width:100%;min-height:120px;max-height:40vh;resize:vertical;padding:9px 11px;font:inherit;font-size:16px;line-height:1.45;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)}
 :root[data-theme="amoled"] .fb-in textarea{background:rgba(255,255,255,.05)}
 .fb-in textarea:focus{outline:2px solid var(--acsoft);border-color:var(--ac)}
 :root[data-theme="amoled"] .fb-in textarea:focus{border-color:#fff}
@@ -155,9 +154,6 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
       status.textContent = ''; status.className = 'fb-st';
       form.hidden = false; done.hidden = true;
       ov.style.display = '';
-      const root = document.documentElement;
-      root.style.setProperty('--fb-sbw', (window.innerWidth - root.clientWidth) + 'px');
-      root.classList.add('fb-lock');
       ov.classList.add('on');
       startLoop();
       setTimeout(() => msg.focus(), 30);
@@ -165,7 +161,6 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
     function close(){
       clearTimeout(doneT);
       ov.classList.remove('on');
-      document.documentElement.classList.remove('fb-lock');
       cancelAnimationFrame(raf); raf = 0;
       if(lastFocus && lastFocus.focus) lastFocus.focus();
     }
@@ -173,6 +168,17 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
     $('#fb-x').onclick = close;
     $('#fb-ok').onclick = close;
     ov.addEventListener('mousedown', e => { if(e.target === ov) close(); });
+
+    /* Страница под окном не должна прокручиваться. Полосу прокрутки не прячем: иначе ширина окна браузера меняется,
+       страница сдвигается, а фиксированный фон растягивается. Вместо этого гасим колесо и касания вне прокручиваемых мест. */
+    const canScroll = el => !!el && el.scrollHeight > el.clientHeight;
+    const block = e => {
+      const t = e.target;
+      if(t && t.closest && (canScroll(t.closest('textarea')) || canScroll(t.closest('.fb-in')))) return;
+      e.preventDefault();
+    };
+    ov.addEventListener('wheel', block, {passive:false});
+    ov.addEventListener('touchmove', block, {passive:false});
 
     /* клавиши внутри окна не должны листать шаги плеера и закрывать «карман» с кодом */
     panel.addEventListener('keydown', e => {
