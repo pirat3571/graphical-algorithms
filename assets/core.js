@@ -335,6 +335,17 @@
       const s = steps[cur];
       title.innerHTML = s.title || '';
       text.innerHTML = s.text || '';
+      /* на последнем шаге предлагаем мини-тест, если он есть на странице (внутри раскрывающегося блока) */
+      if(cur === steps.length - 1 && steps.length > 1 && TS.openQuiz){
+        const qz = document.getElementById('quiz');
+        if(qz && qz.closest('details')){
+          const nd = document.createElement('div');
+          nd.className = 'quiz-nudge';
+          nd.innerHTML = '<div><b>Проверьте себя</b><span>Короткий тест по этой теме: сразу видно, что усвоено, а что стоит повторить.</span></div><button type="button" class="p">Пройти тест</button>';
+          nd.querySelector('button').onclick = () => TS.openQuiz();
+          text.appendChild(nd);
+        }
+      }
       counter.textContent = `Шаг ${cur + 1} / ${steps.length}`;
       range.max = String(Math.max(0, steps.length - 1));
       range.value = String(cur);
