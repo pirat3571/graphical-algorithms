@@ -1018,6 +1018,12 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
         text:`Берём наименьшее число вида M/2<sup>k</sup>, не меньшее l: M = ${A.M}, число ${A.M}/2<sup>${k}</sup> = ${dec(A.M, 1n << BigInt(k), dv)}. Оно лежит в итоговом интервале, а его двоичная запись из ${k} разрядов и есть код: <b class="cw">${A.bits || '—'}</b>. Итого ${k} бит на ${msg.length} симв. = <b>${f2(k / msg.length)}</b> бит на символ при энтропии H = ${f2(ALL.H)}.<span class="l">Чем длиннее сообщение, тем ближе число бит на символ к энтропии. Декодеру нужны вероятности символов и длина сообщения.</span>`,
         html:bitline(A.bits, 0, A.bits.length) + barsHTML(A.rows, A.rows.length - 1)
       });
+      const Lv = k / msg.length, Hv = ALL.H, dv2 = Lv - Hv;
+      steps.push({
+        title:'Средняя длина и энтропия',
+        text:`Арифметический код кодирует всё сообщение одним числом, поэтому средняя длина — это число бит кода, делённое на длину сообщения: L<sub>ср</sub> = k / n = ${k} / ${msg.length} = <b>${f3(Lv)}</b> бит на символ. Энтропия источника H = −Σp<sub>i</sub>·log₂p<sub>i</sub> = <b>${f3(Hv)}</b> бит.<span class="l">Избыточность L<sub>ср</sub> − H = ${f3(Lv)} − ${f3(Hv)} = ${f3(dv2)}. ${dv2 < 0 ? 'Значение отрицательное: сообщение короткое, и его символы оказались вероятнее, чем в среднем по источнику, поэтому оценка получилась ниже энтропии.' : 'Чем длиннее сообщение, тем ближе L<sub>ср</sub> к энтропии: лишние биты округления k делятся на большее число символов.'} Энтропия считается по вероятностям p<sub>i</sub>, округлённым до 0,01, как и для остальных кодов.</span>`,
+        html:`<div class="kline"><span>L<sub>ср</sub> =</span><span class="kterm">k / n</span><span class="op">=</span><span class="kterm">${k} / ${msg.length}</span><span class="op">=</span><b class="ksum">${f3(Lv)}</b></div>` + entHTML(DATA.sorted) + `<div class="kline"><span>L<sub>ср</sub> − H =</span><span class="kterm">${f3(Lv)} − ${f3(Hv)}</span><span class="op">=</span><b class="ksum">${f3(dv2)}</b></div>`
+      });
     },
 
     decode(){
