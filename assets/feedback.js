@@ -12,7 +12,6 @@
   const TAU = Math.PI * 2;
   const rnd = (a, b) => a + Math.random() * (b - a);
   const motionOff = () => document.documentElement.dataset.motion === 'off';
-  const TYPES = [['bug', 'Ошибка'], ['idea', 'Идея'], ['other', 'Другое']];
 
   const CSS = `
 .fb-foot{margin:24px 0 0;text-align:center;font-size:13.5px;color:var(--mut)}
@@ -32,8 +31,6 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
 .fb-in{position:relative;flex:1;min-width:0;padding:34px 34px 30px;overflow:auto;overscroll-behavior:contain}
 .fb-in h2{margin:0 0 4px;font-size:19px}
 .fb-in .fb-sub{margin:0 0 14px;color:var(--mut);font-size:13.5px;line-height:1.45}
-.fb-kinds{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
-.fb-kinds button{font-size:13.5px;padding:6px 11px}
 .fb-in label.fb-l{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
 .fb-in textarea{width:100%;min-height:120px;max-height:40vh;resize:vertical;padding:9px 11px;font:inherit;font-size:16px;line-height:1.45;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx)}
 :root[data-theme="amoled"] .fb-in textarea{background:rgba(255,255,255,.05)}
@@ -97,12 +94,9 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
         <div class="fb-in">
           <div class="fb-form">
             <h2 id="fb-t">Обратная связь</h2>
-            <p class="fb-sub">Опечатка в тексте, ошибка в шаге алгоритма или идея для сайта. Страница подставится сама.</p>
-            <div class="fb-kinds" role="group" aria-label="Тип сообщения">
-              ${TYPES.map((t, i) => `<button type="button" class="tab${i ? '' : ' on'}" data-k="${t[0]}">${t[1]}</button>`).join('')}
-            </div>
+            <p class="fb-sub">Опечатка в тексте, ошибка в шаге алгоритма или идея для сайта? В сообщение текущая страница подставится сама.</p>
             <label class="fb-l" for="fb-msg">Сообщение</label>
-            <textarea id="fb-msg" maxlength="${MAXLEN}" placeholder="Что случилось или что стоит добавить?"></textarea>
+            <textarea id="fb-msg" maxlength="${MAXLEN}" placeholder="Что случилось или что стоит добавить..."></textarea>
             <div class="fb-cnt"><span id="fb-n">0</span> / ${MAXLEN}</div>
             <label class="fb-l" for="fb-ct">Как с вами связаться (необязательно)</label>
             <input id="fb-ct" maxlength="120" autocomplete="off" placeholder="Почта или Telegram, если нужен ответ">
@@ -126,7 +120,7 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
     const panel = $('.fb-panel'), path = $('.fb-bg path');
     const msg = $('#fb-msg'), ct = $('#fb-ct'), cnt = $('#fb-n'), status = $('#fb-st'), send = $('#fb-send');
     const form = $('.fb-form'), done = $('.fb-done');
-    let kind = 'bug', lastFocus = null, raf = 0, closeT = 0, doneT = 0, t0 = 0;
+    let lastFocus = null, raf = 0, closeT = 0, doneT = 0, t0 = 0;
 
     /* ---------- живая рамка ---------- */
     const har = [[2, 3.2, .5], [3, 2.6, .7], [5, 1.8, 1.0], [7, 1.2, 1.3]].map(([k, a, sp]) => ({
@@ -192,12 +186,6 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
       else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
     });
 
-    $('.fb-kinds').addEventListener('click', e => {
-      const b = e.target.closest('[data-k]');
-      if(!b) return;
-      kind = b.dataset.k;
-      ov.querySelectorAll('.fb-kinds .tab').forEach(x => x.classList.toggle('on', x === b));
-    });
     msg.addEventListener('input', () => {
       cnt.textContent = msg.value.length;
       cnt.parentNode.classList.toggle('bad', msg.value.length >= MAXLEN);
@@ -215,10 +203,9 @@ html.fb-lock{overflow:hidden;padding-right:var(--fb-sbw,0px)}
       const wait = COOLDOWN - (Date.now() - last);
       if(wait > 0){ fail(`Подождите ${Math.ceil(wait / 1000)} с перед следующей отправкой.`); return; }
 
-      const label = (TYPES.find(t => t[0] === kind) || TYPES[0])[1];
       const body = {
         access_key: ACCESS_KEY,
-        subject: `[${label}] ${document.title}`,
+        subject: `Обратная связь: ${document.title}`,
         from_name: 'Обратная связь сайта',
         message: text,
         contact: contact || '—',
