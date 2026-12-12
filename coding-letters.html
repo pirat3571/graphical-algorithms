@@ -351,7 +351,7 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
   const pocket = S.mountPocket({key:'codingCodeOpen', title:'', code:CODES.arith.code});
   function codeTags(st){
     const t = st.title || '', k = codeKey();
-    if(k === 'arith') return /^Символ/.test(t) ? ['loop', 'read', 'upd'] : /^Идея|^Интервалы/.test(t) ? ['init'] : /^Сколько бит/.test(t) ? ['bits'] : /^Код сообщения/.test(t) ? ['bits2'] : [];
+    if(k === 'arith') return /^Символ/.test(t) ? ['loop', 'read', 'upd'] : /^Идея|^Интервалы|^Начальные границы/.test(t) ? ['init'] : /^Сколько бит/.test(t) ? ['bits'] : /^Код сообщения/.test(t) ? ['bits2'] : [];
     if(k === 'arithDec') return /^Что получает/.test(t) ? ['init'] : /^Символ/.test(t) ? ['loop', 'find', 'out'] : [];
     if(k === 'treeDec') return /^Что получает/.test(t) ? ['init'] : /^Символ/.test(t) ? ['loop', 'read', 'walk', 'leaf'] : [];
     if(k === 'shannon') return /^Длина слова|^Степени/.test(t) ? ['q', 'len'] : /^Кодовое слово/.test(t) ? ['bits'] : [];
@@ -871,24 +871,40 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
   };
   const digitsFor = row => Math.max(4, row.den.toString().length - row.r.toString().length + 4);
 
+  /* точная десятичная запись num/100^i без лишних нулей справа */
+  const ex = (num, i) => i ? dec(num, 100n ** BigInt(i), 2 * i).replace(/0+$/, '').replace(/\.$/, '') : num.toString();
+  const dd = (v, P, d) => d ? dec(v, P, d) : v.toString();
+
   function arithEncode(msg){
-    const alpha = DATA.alpha, N = BigInt(DATA.N);
-    const cum = []; let c = 0;
-    alpha.forEach(e => { cum.push(c); c += e.n; });
-    const idx = new Map(alpha.map((e, i) => [e.ch, i]));
+    const alpha = DATA.alpha;
+    const Q = [0];
+    alpha.forEach(e => Q.push(Q[Q.length - 1] + e.ph));
+    const idx = new Map(alpha.map((e, i) => [e.ch, i + 1]));
     let l = 0n, r = 1n, den = 1n;
     const rows = [{l, r, den, h:1n}];
     msg.forEach(ch => {
-      const m = idx.get(ch), n = BigInt(alpha[m].n), q = BigInt(cum[m]);
-      const l2 = l * N + r * q, r2 = r * n, den2 = den * N;
-      rows.push({m, q:cum[m], n:alpha[m].n, l:l2, r:r2, den:den2, h:l2 + r2});
-      l = l2; r = r2; den = den2;
+      const m = idx.get(ch), q0 = BigInt(Q[m - 1]), ph = BigInt(alpha[m - 1].ph);
+      const l2 = l * 100n + r * q0, r2 = r * ph;
+      rows.push({m, q0:Q[m - 1], q1:Q[m], ph:alpha[m - 1].ph, l:l2, r:r2, den:den * 100n, h:l2 + r2});
+      l = l2; r = r2; den *= 100n;
     });
     let k = 0n;
     while(r * (1n << k) < den) k++;           /* наименьшее k: 1/2^k ≤ r */
-    const M = k === 0n ? 0n : (l * (1n << k) + den - 1n) / den;
+    const two = 1n << k, h = l + r;
+    /* короткое десятичное число из интервала: l, округлённое вверх до d знаков */
+    const trials = [];
+    let d = 0, X = 0n, P10 = 1n;
+    for(;; d++){
+      P10 = 10n ** BigInt(d);
+      X = (l * P10 + den - 1n) / den;
+      const ok = X * den < h * P10;
+      trials.push({d, X, P10, ok});
+      if(ok) break;
+    }
+    let M = X * two / P10, up = false;
+    if(M * den < l * two){ M += 1n; up = true; }
     const bits = k === 0n ? '' : M.toString(2).padStart(Number(k), '0');
-    return {rows, cum, k:Number(k), M, bits, den, l, r};
+    return {rows, Q, k:Number(k), M, up, bits, den, l, r, h, d, X, P10, trials};
   }
 
   function bitline(bits, a, b){
@@ -896,25 +912,39 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
     return `<div class="bitline"><span class="d">${bits.slice(0, a)}</span><span class="c">${bits.slice(a, b)}</span>${bits.slice(b)}</div>`;
   }
 
+  /* перевод десятичной дроби X/P10 в двоичную: по строке на каждый бит */
+  function dblCalc(X, P10, d, k){
+    let x = X, h = '';
+    for(let i = 1; i <= k; i++){
+      const y = x * 2n, bit = y >= P10 ? 1 : 0, rest = bit ? y - P10 : y;
+      h += `${dd(x, P10, d)} · 2 = ${dd(y, P10, d)} → <b>${bit}</b>${bit ? ` (дальше ${dd(rest, P10, d)})` : ''}<br>`;
+      x = rest;
+    }
+    return `<div class="qcalc">${h}</div>`;
+  }
+
+  const iniBar = () => '<div class="abars"><div class="abar"><span class="alab">начало: [0; 1)</span><div class="aseg">'
+    + DATA.alpha.map(e => `<span style="flex:${e.ph}">${esc(e.ch)}</span>`).join('') + '</div></div></div>';
+
   /* строка на шаг: текущий интервал, разбитый по вероятностям; выбранный символ подсвечен */
   function barsHTML(rows, upTo){
     let h = '<div class="abars">';
     for(let j = 1; j <= upTo; j++){
-      const prev = rows[j - 1], d = digitsFor(rows[j]);
-      h += `<div class="abar"><span class="alab">шаг ${j}: [${dec(prev.l, prev.den, d)}; ${dec(prev.l + prev.r, prev.den, d)})</span><div class="aseg">`
-        + DATA.alpha.map((e, i) => `<span style="flex:${e.n}"${i === rows[j].m ? ' class="hot"' : ''}>${esc(e.ch)}</span>`).join('')
+      const prev = rows[j - 1];
+      h += `<div class="abar"><span class="alab">шаг ${j}: [${ex(prev.l, j - 1)}; ${ex(prev.l + prev.r, j - 1)})</span><div class="aseg">`
+        + DATA.alpha.map((e, i) => `<span style="flex:${e.ph}"${i === rows[j].m - 1 ? ' class="hot"' : ''}>${esc(e.ch)}</span>`).join('')
         + '</div></div>';
     }
     return h + '</div>';
   }
 
   function arithTable(){
-    const N = BigInt(DATA.N); let acc = 0;
-    const q = x => dec(BigInt(x), N, 4);
-    let h = '<div class="ctable-wrap"><table class="ctable"><thead><tr><th>a<sub>i</sub></th><th>n<sub>i</sub></th><th>p<sub>i</sub></th><th>Q<sub>i−1</sub></th><th>Q<sub>i</sub></th><th>интервал</th></tr></thead><tbody>';
-    DATA.alpha.forEach(e => {
-      const a = acc, b = acc + e.n; acc = b;
-      h += `<tr><td class="sym">${esc(e.ch)}</td><td>${e.n}</td><td>${e.n}/${DATA.N}</td><td>${q(a)}</td><td>${q(b)}</td><td>[${q(a)}; ${q(b)})</td></tr>`;
+    const q = x => ex(BigInt(x), 1);
+    let acc = 0;
+    let h = '<div class="ctable-wrap"><table class="ctable"><thead><tr><th>a<sub>i</sub></th><th>i</th><th>p<sub>i</sub></th><th>Q<sub>i−1</sub></th><th>Q<sub>i</sub></th><th>интервал [Q<sub>i−1</sub>; Q<sub>i</sub>)</th></tr></thead><tbody>';
+    DATA.alpha.forEach((e, i) => {
+      const a = acc, b = acc + e.ph; acc = b;
+      h += `<tr><td class="sym">${esc(e.ch)}</td><td>${i + 1}</td><td>${f2(e.p)}</td><td>${q(a)}</td><td>${q(b)}</td><td>[${q(a)}; ${q(b)})</td></tr>`;
     });
     return h + '</tbody></table></div>';
   }
@@ -953,26 +983,27 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
   }
 
   function decodeArith(msg){
-    const A = ARITH, N = BigInt(DATA.N), alpha = DATA.alpha, two = 1n << BigInt(A.k);
+    const A = ARITH, alpha = DATA.alpha, two = 1n << BigInt(A.k);
+    const xs = dec(A.M, two, Math.min(A.k, 12));
     steps.push({
       title:'Что получает декодер',
-      text:`Код <b class="cw">${A.bits || '—'}</b> задаёт число ${A.M}/2<sup>${A.k}</sup>. Кроме него декодер знает интервалы символов (вероятности) и длину сообщения: ${msg.length}.`,
+      text:`Код <b class="cw">${A.bits || '—'}</b> задаёт число ${A.M}/2<sup>${A.k}</sup> ≈ ${xs}. Кроме него декодер знает интервалы символов (вероятности) и длину сообщения: ${msg.length}.`,
       html:bitline(A.bits, 0, 0) + arithTable()
     });
     let l = 0n, r = 1n, den = 1n, out = '';
     const rows = [{l, r, den, h:1n}];
     for(let i = 0; i < msg.length; i++){
-      let found = 0, l2 = 0n, r2 = 0n, den2 = den * N;
+      let found = 0, l2 = 0n, r2 = 0n;
+      const den2 = den * 100n;
       for(let j = 0; j < alpha.length; j++){
-        l2 = l * N + r * BigInt(A.cum[j]); r2 = r * BigInt(alpha[j].n);
+        l2 = l * 100n + r * BigInt(A.Q[j]); r2 = r * BigInt(alpha[j].ph);
         if(l2 * two <= A.M * den2 && A.M * den2 < (l2 + r2) * two){ found = j; break; }
       }
-      rows.push({m:found, l:l2, r:r2, den:den2, h:l2 + r2});
+      rows.push({m:found + 1, l:l2, r:r2, den:den2, h:l2 + r2});
       l = l2; r = r2; den = den2; out += alpha[found].ch;
-      const d = digitsFor(rows[rows.length - 1]);
       steps.push({
         title:`Символ ${i + 1}: «${alpha[found].ch}»`,
-        text:`Число ${dec(A.M, two, d)} лежит в интервале [${dec(l, den, d)}; ${dec(l + r, den, d)}) символа «<b>${esc(alpha[found].ch)}</b>»: выдаём его и берём этот интервал как новый. Выдано: <b>${esc(out)}</b>.`,
+        text:`Число ${xs} лежит в интервале [${ex(l2, i + 1)}; ${ex(l2 + r2, i + 1)}) символа «<b>${esc(alpha[found].ch)}</b>» (m = ${found + 1}): выдаём его и берём этот интервал как новый. Выдано: <b>${esc(out)}</b>.`,
         html:barsHTML(rows, i + 1)
       });
     }
@@ -985,44 +1016,78 @@ table.ctable td.sy{text-align:left;white-space:normal;font-size:13px}
 
   const BUILD = {
     arith(){
-      const A = ARITH, msg = MSG, N = DATA.N;
+      const A = ARITH, msg = MSG, n = msg.length, Q = A.Q, al = DATA.alpha, k = A.k;
+      const q = x => ex(BigInt(x), 1);
+      const ls = ex(A.l, n), hs = ex(A.h, n);
+      const seq = msg.map((ch, t) => `<span style="display:inline-flex;flex-direction:column;align-items:center;margin:0 .4em;line-height:1.3"><small style="font-size:11px;color:var(--ok)">m = ${A.rows[t + 1].m}</small><b>${esc(ch)}</b><small style="font-size:11px;color:var(--mut)">${t + 1}</small></span>`).join('');
       steps.push({
         title:'Идея арифметического кода',
-        text:`Всё сообщение кодируется одним числом из интервала [0; 1). Каждому символу отведён подынтервал, длина которого равна его вероятности. Читая сообщение, выбираем подынтервал текущего символа и снова делим его пропорционально вероятностям. Здесь вероятности берутся точно: p<sub>i</sub> = n<sub>i</sub>/${N}, чтобы интервалы покрывали весь отрезок. Кодируем сообщение <b>${msg.map(esc).join(' ')}</b>.`,
-        html:probsHTML(DATA.alpha)
+        text:`Всё сообщение кодируется одним числом из интервала [0; 1). Каждому символу отведён подынтервал, длина которого равна его вероятности. Читая сообщение, выбираем подынтервал текущего символа и снова делим его пропорционально вероятностям.<span class="l">Алфавит по порядку: <b>${al.map((e, i) => `${esc(e.ch)}<sub>${i + 1}</sub>`).join(' ')}</b>. Кодируем сообщение <b>${msg.map(esc).join(' ')}</b>: над буквой её номер m в алфавите, под ней позиция в сообщении.</span>`,
+        html:probsHTML(al) + `<div class="code-src mono" style="letter-spacing:0">${seq}</div>`
+      });
+      const adj = al.some(e => e.adj);
+      steps.push({
+        title:'Вероятности символов',
+        text:`Вероятность символа — его доля в тексте, округлённая до 0.01:<br>${al.map((e, i) => `p<sub>${i + 1}</sub> («<b>${esc(e.ch)}</b>») = ${e.n}/${DATA.N} ${e.adj ? `≈ ${f2(e.ph0 / 100)} → ${f2(e.p)} (поправка)` : `= ${f2(e.p)}`}`).join(',<br>')}.<span class="l">${adj ? 'Округлённая сумма отличалась от 1, поэтому разница добавлена (или вычтена) у выбранных символов: сумма вероятностей должна быть ровно 1, иначе интервалы не покроют отрезок [0; 1). ' : 'Сумма вероятностей равна 1, поэтому интервалы символов целиком покрывают отрезок [0; 1). '}Дальше все вычисления идут по этим округлённым вероятностям, как и в остальных кодах. Они точные: числа записываются конечными десятичными дробями.</span>`,
+        html:probsHTML(al)
+      });
+      const lines = al.map((e, i) => {
+        const t = i + 1, v = q(Q[t]);
+        if(t === 1) return `Q<sub>1</sub> = p<sub>1</sub> = ${v}`;
+        const terms = t <= 4 ? al.slice(0, t).map((_, j) => `p<sub>${j + 1}</sub>`).join(' + ') : `p<sub>1</sub> + … + p<sub>${t}</sub>`;
+        return `Q<sub>${t}</sub> = ${terms} = Q<sub>${t - 1}</sub> + p<sub>${t}</sub> = ${q(Q[i])} + ${f2(e.p)} = <b>${v}</b>`;
       });
       steps.push({
-        title:'Интервалы символов',
-        text:`Кумулятивные вероятности Q<sub>i</sub> = p<sub>1</sub> + … + p<sub>i</sub>, Q<sub>0</sub> = 0. Символ a<sub>i</sub> получает интервал [Q<sub>i−1</sub>; Q<sub>i</sub>). Символы идут по алфавиту. В таблице значения округлены до четырёх знаков, сами вычисления точные.`,
+        title:'Интервалы символов: кумулятивные вероятности',
+        text:`Q<sub>0</sub> = 0, Q<sub>i</sub> = p<sub>1</sub> + … + p<sub>i</sub>. Символ a<sub>i</sub> получает интервал [Q<sub>i−1</sub>; Q<sub>i</sub>), его длина равна p<sub>i</sub>.<div class="qcalc">${lines.join('<br>')}</div>Последняя сумма Q<sub>${al.length}</sub> = 1: интервалы заполняют весь отрезок.`,
         html:arithTable()
       });
+      steps.push({
+        title:'Начальные границы',
+        text:`Перед кодированием интервал — весь отрезок: l<sub>0</sub> = Q<sub>0</sub> = 0, h<sub>0</sub> = Q<sub>${al.length}</sub> = 1, r<sub>0</sub> = h<sub>0</sub> − l<sub>0</sub> = 1. Для j-го символа сообщения, имеющего номер m в алфавите:<div class="qcalc">l<sub>j</sub> = l<sub>j−1</sub> + r<sub>j−1</sub>·Q<sub>m−1</sub><br>h<sub>j</sub> = l<sub>j−1</sub> + r<sub>j−1</sub>·Q<sub>m</sub><br>r<sub>j</sub> = h<sub>j</sub> − l<sub>j</sub></div>`,
+        html:iniBar()
+      });
       A.rows.slice(1).forEach((row, j) => {
-        const prev = A.rows[j], d = digitsFor(row), Nb = BigInt(N);
-        const pl = dec(prev.l, prev.den, d), pr = dec(prev.r, prev.den, d);
-        const q0 = dec(BigInt(row.q), Nb, d), q1 = dec(BigInt(row.q + row.n), Nb, d);
+        const p = j + 1, pv = A.rows[j], ch = esc(al[row.m - 1].ch);
         steps.push({
-          title:`Символ ${j + 1}: «${DATA.alpha[row.m].ch}»`,
-          text:`l<sub>${j + 1}</sub> = l<sub>${j}</sub> + r<sub>${j}</sub>·Q<sub>${row.m}</sub> = ${pl} + ${pr}·${q0} = <b>${dec(row.l, row.den, d)}</b>; h<sub>${j + 1}</sub> = l<sub>${j}</sub> + r<sub>${j}</sub>·Q<sub>${row.m + 1}</sub> = ${pl} + ${pr}·${q1} = <b>${dec(row.h, row.den, d)}</b>. Длина интервала r<sub>${j + 1}</sub> = h − l = <b>${dec(row.r, row.den, d)}</b>: она умножилась на вероятность символа.`,
-          html:barsHTML(A.rows, j + 1)
+          title:`Символ ${p}: «${ch}»`,
+          text:`Символ «<b>${ch}</b>» имеет номер m = ${row.m}: Q<sub>${row.m - 1}</sub> = ${q(row.q0)}, Q<sub>${row.m}</sub> = ${q(row.q1)}.<div class="qcalc">l<sub>${p}</sub> = l<sub>${j}</sub> + r<sub>${j}</sub>·Q<sub>${row.m - 1}</sub> = ${ex(pv.l, j)} + ${ex(pv.r, j)}·${q(row.q0)} = <b>${ex(row.l, p)}</b><br>h<sub>${p}</sub> = l<sub>${j}</sub> + r<sub>${j}</sub>·Q<sub>${row.m}</sub> = ${ex(pv.l, j)} + ${ex(pv.r, j)}·${q(row.q1)} = <b>${ex(row.h, p)}</b><br>r<sub>${p}</sub> = h<sub>${p}</sub> − l<sub>${p}</sub> = ${ex(row.h, p)} − ${ex(row.l, p)} = <b>${ex(row.r, p)}</b></div>Новый интервал: [${ex(row.l, p)}; ${ex(row.h, p)}).<span class="l">Проверка: длина интервала умножилась на вероятность символа, r<sub>${p}</sub> = r<sub>${j}</sub>·p = ${ex(pv.r, j)}·${f2(row.ph / 100)} = ${ex(row.r, p)}.</span>`,
+          html:barsHTML(A.rows, p)
         });
       });
-      const last = A.rows[A.rows.length - 1], d = digitsFor(last), k = A.k;
+      steps.push({
+        title:'Полученные интервалы',
+        text:`<div class="qcalc">В начале: [0; 1)<br>${A.rows.slice(1).map((row, j) => `После «${esc(al[row.m - 1].ch)}»: [${ex(row.l, j + 1)}; ${ex(row.h, j + 1)})`).join('<br>')}</div>Каждый следующий интервал лежит внутри предыдущего, поэтому любая точка итогового интервала лежит и во всех промежуточных. Длина итогового интервала r = ${ex(A.r, n)} — произведение вероятностей всех символов сообщения.`,
+        html:barsHTML(A.rows, n)
+      });
+      const lg = -Math.log2(Number(A.r) / Number(A.den));
       steps.push({
         title:'Сколько бит нужно',
-        text:`Итоговый интервал [${dec(A.l, A.den, d)}; ${dec(A.l + A.r, A.den, d)}) имеет длину r = ${dec(A.r, A.den, d)}: это произведение вероятностей всех символов сообщения. Подбираем наименьшее k, при котором 1/2<sup>k</sup> ≤ r: ${k ? `${pw(k)} ≤ r &lt; ${pw(k - 1)}` : 'k = 0'}, значит k = <b>${k}</b>. Это то же самое, что k = ⌈−log₂r⌉. В интервал такой длины обязательно попадает число вида M/2<sup>k</sup>.`,
-        html:barsHTML(A.rows, A.rows.length - 1)
+        text:`Для однозначного декодирования достаточно ⌈−log₂ r⌉ разрядов двоичной записи точки интервала, где r — длина итогового интервала. Здесь r = ${ex(A.r, n)}, −log₂ r ≈ ${lg.toFixed(2)}, значит k = ⌈${lg.toFixed(2)}⌉ = <b>${k}</b>.<span class="l">Без логарифма: подбираем наименьшее k, при котором 1/2<sup>k</sup> ≤ r: ${k ? `${pw(k)} ≤ r &lt; ${pw(k - 1)}` : 'k = 0'}. В интервал длиной не меньше 1/2<sup>${k}</sup> обязательно попадает число вида M/2<sup>${k}</sup>.</span>`,
+        html:barsHTML(A.rows, n)
       });
-      const dv = Math.max(d, k);
+      const xd = dd(A.X, A.P10, A.d);
+      steps.push({
+        title:'Выбор числа из интервала',
+        text:`Подойдёт любая точка итогового интервала [${ls}; ${hs}). Возьмём число с наименьшим числом десятичных знаков: округляем l вверх до d знаков (так оно точно не меньше l) и проверяем, что результат меньше h.<div class="qcalc">${A.trials.map(t => `d = ${t.d}: ${dd(t.X, t.P10, t.d)} ${t.ok ? `&lt; ${hs} — подходит` : `≥ ${hs} — вышли за границу`}`).join('<br>')}</div>Берём <b>x = ${xd}</b>.`,
+        html:`<div class="code-src mono" style="letter-spacing:0">x = ${xd}</div>`
+      });
+      const mv = dec(A.M, 1n << BigInt(k), Math.min(k, 12));
       steps.push({
         title:'Код сообщения',
-        text:`Берём наименьшее число вида M/2<sup>k</sup>, не меньшее l: M = ${A.M}, число ${A.M}/2<sup>${k}</sup> = ${dec(A.M, 1n << BigInt(k), dv)}. Оно лежит в итоговом интервале, а его двоичная запись из ${k} разрядов и есть код: <b class="cw">${A.bits || '—'}</b>. Итого ${k} бит на ${msg.length} симв. = <b>${f2(k / msg.length)}</b> бит на символ при энтропии H = ${f2(ALL.H)}.<span class="l">Чем длиннее сообщение, тем ближе число бит на символ к энтропии. Декодеру нужны вероятности символов и длина сообщения.</span>`,
-        html:bitline(A.bits, 0, A.bits.length) + barsHTML(A.rows, A.rows.length - 1)
+        text:`Переводим x = ${xd} в двоичную запись: умножаем на 2, целая часть — очередной бит, дробная идёт в следующую строку. Берём первые k = ${k} разрядов.${dblCalc(A.X, A.P10, A.d, k)}${A.up ? `Если оборвать запись на ${k}-м бите, число окажется меньше l, поэтому в последнем разряде прибавляем 1. ` : ''}Код сообщения: <b class="cw">${A.bits || '—'}</b>. Он задаёт число M/2<sup>${k}</sup> = ${A.M}/2<sup>${k}</sup> ≈ ${mv}, и оно лежит в итоговом интервале [${ls}; ${hs}). Итого ${k} бит на ${n} симв. = <b>${f2(k / n)}</b> бит на символ при энтропии H = ${f2(ALL.H)}.<span class="l">Чем длиннее сообщение, тем ближе число бит на символ к энтропии. Декодеру нужны вероятности символов и длина сообщения.</span>`,
+        html:bitline(A.bits, 0, A.bits.length) + barsHTML(A.rows, n)
       });
-      const Lv = k / msg.length, Hv = ALL.H, dv2 = Lv - Hv;
+      steps.push({
+        title:'Проверка: декодирование',
+        text:`Проверим, что число восстанавливает сообщение: декодер находит интервал символа, в который попало число, и сужает интервал.<div class="qcalc">x = ${xd} ∈ [0; 1)<br>${A.rows.slice(1).map((row, j) => `[${ex(A.rows[j].l, j)}; ${ex(A.rows[j].h, j)}) → [${ex(row.l, j + 1)}; ${ex(row.h, j + 1)}) ⇒ <b>${esc(al[row.m - 1].ch)}</b><sub>${j + 1}</sub>`).join('<br>')}</div>Получили <b>${msg.map(esc).join(' ')}</b>: это исходное сообщение. Число из кода M/2<sup>${k}</sup> тоже лежит в итоговом интервале, поэтому декодируется так же (по шагам — на вкладке «Декодирование»).`,
+        html:barsHTML(A.rows, n)
+      });
+      const Lv = k / n, Hv = ALL.H, dv2 = Lv - Hv;
       steps.push({
         title:'Средняя длина и энтропия',
-        text:`Арифметический код кодирует всё сообщение одним числом, поэтому средняя длина — это число бит кода, делённое на длину сообщения: L<sub>ср</sub> = k / n = ${k} / ${msg.length} = <b>${f3(Lv)}</b> бит на символ. Энтропия источника H = −Σp<sub>i</sub>·log₂p<sub>i</sub> = <b>${f3(Hv)}</b> бит.<span class="l">Избыточность L<sub>ср</sub> − H = ${f3(Lv)} − ${f3(Hv)} = ${f3(dv2)}. ${dv2 < 0 ? 'Значение отрицательное: сообщение короткое, и его символы оказались вероятнее, чем в среднем по источнику, поэтому оценка получилась ниже энтропии.' : 'Чем длиннее сообщение, тем ближе L<sub>ср</sub> к энтропии: лишние биты округления k делятся на большее число символов.'} Энтропия считается по вероятностям p<sub>i</sub>, округлённым до 0,01, как и для остальных кодов.</span>`,
-        html:`<div class="kline"><span>L<sub>ср</sub> =</span><span class="kterm">k / n</span><span class="op">=</span><span class="kterm">${k} / ${msg.length}</span><span class="op">=</span><b class="ksum">${f3(Lv)}</b></div>` + entHTML(DATA.sorted) + `<div class="kline"><span>L<sub>ср</sub> − H =</span><span class="kterm">${f3(Lv)} − ${f3(Hv)}</span><span class="op">=</span><b class="ksum">${f3(dv2)}</b></div>`
+        text:`Арифметический код кодирует всё сообщение одним числом, поэтому средняя длина — это число бит кода, делённое на длину сообщения: L<sub>ср</sub> = k / n = ${k} / ${n} = <b>${f3(Lv)}</b> бит на символ. Энтропия источника H = −Σp<sub>i</sub>·log₂p<sub>i</sub> = <b>${f3(Hv)}</b> бит.<span class="l">Избыточность L<sub>ср</sub> − H = ${f3(Lv)} − ${f3(Hv)} = ${f3(dv2)}. ${dv2 < 0 ? 'Значение отрицательное: сообщение короткое, и его символы оказались вероятнее, чем в среднем по источнику, поэтому оценка получилась ниже энтропии.' : 'Чем длиннее сообщение, тем ближе L<sub>ср</sub> к энтропии: лишние биты округления k делятся на большее число символов.'} Энтропия считается по вероятностям p<sub>i</sub>, округлённым до 0,01, как и для остальных кодов.</span>`,
+        html:`<div class="kline"><span>L<sub>ср</sub> =</span><span class="kterm">k / n</span><span class="op">=</span><span class="kterm">${k} / ${n}</span><span class="op">=</span><b class="ksum">${f3(Lv)}</b></div>` + entHTML(DATA.sorted) + `<div class="kline"><span>L<sub>ср</sub> − H =</span><span class="kterm">${f3(Lv)} − ${f3(Hv)}</span><span class="op">=</span><b class="ksum">${f3(dv2)}</b></div>`
       });
     },
 
