@@ -212,7 +212,7 @@
 
     /* предыдущая раскладка хранится на канве плеера; при смене шага узлы с тем же id плавно переезжают */
     const cv = el.parentNode, prev = cv && cv._treePrev, cur = {W, pos:posNow};
-    if(cv) cv._treePrev = cur;
+    if(cv){ cv._treePrev = cur; cv._tree = true; }
     if(prev && !TS.motionOff() && typeof requestAnimationFrame === 'function') animateTree(el.firstChild, prev, cur);
   };
 
@@ -409,24 +409,27 @@
       bRs.disabled = bPv.disabled = cur === 0;
       bNx.disabled = cur === steps.length - 1;
       bRs.disabled = bPv.disabled = cur === 0;
-      /* высота блока только растёт (без анимации, чтобы нижняя вершина не обрезалась);
-         на последнем шаге блок плавно сжимается до реальной высоты итогового дерева */
+      /* только для деревьев (renderBinary ставит canvas._tree): высота блока растёт без анимации,
+         чтобы нижняя вершина не обрезалась, а на последнем шаге плавно сжимается до итогового дерева */
       const h0 = canvas.offsetHeight;
       if(canvas._ha){ canvas._ha.cancel(); canvas._ha = null; }
       canvas.style.minHeight = '';
+      canvas._tree = false;
       canvas.innerHTML = '';
       if(opts.render) opts.render(canvas, s, api);
       if(opts.onStep) opts.onStep(s, api);
-      const h1 = canvas.offsetHeight;
-      const last = cur === steps.length - 1;
-      const target = last ? h1 : Math.max(canvas._maxH || 0, h1);
-      canvas._maxH = target;
-      if(target > h1) canvas.style.minHeight = target + 'px';
-      if(last && h0 > target + 2 && canvas.animate && !(TS.motionOff && TS.motionOff())){
-        const an = canvas._ha = canvas.animate([{minHeight:h0 + 'px'}, {minHeight:target + 'px'}], {duration:380, easing:'cubic-bezier(.2,.8,.2,1)'});
-        const done = () => { if(canvas._ha === an) canvas._ha = null; };
-        an.onfinish = done; an.oncancel = done;
-      }
+      if(canvas._tree){
+        const h1 = canvas.offsetHeight;
+        const last = cur === steps.length - 1;
+        const target = last ? h1 : Math.max(canvas._maxH || 0, h1);
+        canvas._maxH = target;
+        if(target > h1) canvas.style.minHeight = target + 'px';
+        if(last && h0 > target + 2 && canvas.animate && !(TS.motionOff && TS.motionOff())){
+          const an = canvas._ha = canvas.animate([{minHeight:h0 + 'px'}, {minHeight:target + 'px'}], {duration:380, easing:'cubic-bezier(.2,.8,.2,1)'});
+          const done = () => { if(canvas._ha === an) canvas._ha = null; };
+          an.onfinish = done; an.oncancel = done;
+        }
+      } else canvas._maxH = 0;
       requestAnimationFrame(() => {
         const extra = canvas.scrollWidth - canvas.clientWidth;
         if(extra > 8) canvas.scrollLeft = s.focus !== undefined ? Math.max(0, Math.min(extra, s.focus - canvas.clientWidth / 2)) : extra / 2;
