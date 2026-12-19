@@ -102,11 +102,59 @@
     return {pos, count:x, depth, gap, lvl};
   };
 
+  /* ---------- Анимация дерева: узлы плавно переезжают на новые места, новые появляются, рёбра тянутся за ними ---------- */
+  function animateTree(svg, prev, cur){
+    if(!svg) return;
+    const dx = (cur.W - prev.W) / 2;   /* svg центрируется, поэтому при смене ширины старые координаты сдвигаются */
+    const nodes = Array.from(svg.querySelectorAll('.tn')), edges = Array.from(svg.querySelectorAll('.te'));
+    const from = {};
+    let changed = false;
+    for(const id in cur.pos){
+      const p = prev.pos[id], to = cur.pos[id];
+      from[id] = p ? {x:p.x + dx, y:p.y} : null;
+      if(!p || Math.abs(p.x + dx - to.x) > .5 || Math.abs(p.y - to.y) > .5) changed = true;
+    }
+    if(!changed) return;
+    const ease = k => 1 - Math.pow(1 - k, 3);
+    const at = (id, e) => {
+      const to = cur.pos[id], f = from[id];
+      return f ? {x:f.x + (to.x - f.x) * e, y:f.y + (to.y - f.y) * e} : to;
+    };
+    function draw(k){
+      const e = ease(k), b = .6 + .4 * e;
+      nodes.forEach(g => {
+        const id = g.getAttribute('data-id'), p = at(id, e);
+        if(from[id]) g.setAttribute('transform', `translate(${p.x} ${p.y})`);
+        else{
+          g.setAttribute('transform', `translate(${p.x} ${p.y}) scale(${b})`);
+          g.setAttribute('opacity', Math.min(1, e * 1.6));
+        }
+      });
+      edges.forEach(l => {
+        const pid = l.getAttribute('data-p'), cid = l.getAttribute('data-c');
+        const a = at(pid, e), c = at(cid, e);
+        l.setAttribute('x1', a.x); l.setAttribute('y1', a.y);
+        l.setAttribute('x2', c.x); l.setAttribute('y2', c.y);
+        if(!from[cid]) l.setAttribute('opacity', .75 * e);
+      });
+    }
+    const T = 520, t0 = performance.now();
+    /* после поворота дерево может стать ниже: узлы стартуют из старых позиций за границей нового svg, поэтому на время анимации обрезку отключаем */
+    svg.style.overflow = 'visible';
+    draw(0);
+    (function tick(now){
+      const k = Math.min(1, (now - t0) / T);
+      draw(k);
+      if(k < 1 && svg.isConnected) requestAnimationFrame(tick);
+      else svg.style.overflow = '';
+    })(t0);
+  }
+
   /* ---------- Рисование двоичного дерева ---------- */
   TS.renderBinary = function(el, snap, opts){
     opts = opts || {};
     const t = snap.tree;
-    if(!t){ el.innerHTML = '<div class="empty">Дерево пусто</div>'; return; }
+    if(!t){ el.innerHTML = '<div class="empty">Дерево пусто</div>'; if(el.parentNode) el.parentNode._treePrev = null; return; }
     const gap = opts.gap || 52, lvl = opts.level || 76, R = 19;
     const L = TS.layoutBinary(t, gap, lvl);
     const innerW = (L.count - 1) * gap;
@@ -125,11 +173,13 @@
     const showBal = opts.showBal !== undefined ? opts.showBal : !!snap.showBal;
     const weightMap = opts.weightMap || null;
     let edges = '', nodes = '';
+    const posNow = {};
+    (function walk(n){ if(!n) return; posNow[n.id] = {x:X(n.id), y:Y(n.id)}; walk(n.l); walk(n.r); })(t);
 
     (function walk(n){
       if(!n) return;
       [n.l, n.r].forEach(c => {
-        if(c) edges += `<line x1="${X(n.id)}" y1="${Y(n.id)}" x2="${X(c.id)}" y2="${Y(c.id)}" stroke="var(--mut)" stroke-width="1.4" opacity=".75"/>`;
+        if(c) edges += `<line class="te" data-p="${n.id}" data-c="${c.id}" x1="${X(n.id)}" y1="${Y(n.id)}" x2="${X(c.id)}" y2="${Y(c.id)}" stroke="var(--mut)" stroke-width="1.4" opacity=".75"/>`;
         walk(c);
       });
     })(t);
@@ -143,8 +193,9 @@
       else if(n.id === snap.newId){ fill = 'var(--ok)'; stroke = 'var(--ok)'; col = '#fff'; }
       if(path.has(n.id)){ stroke = 'var(--ac)'; sw = 3; }
       if(tags[n.id]){ stroke = 'var(--ac)'; sw = 3.5; }
-      nodes += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-      nodes += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="16" font-weight="600" fill="${col}">${TS.esc(n.d)}</text>`;
+      nodes += `<g class="tn" data-id="${n.id}" transform="translate(${cx} ${cy})">`;
+      nodes += `<circle cx="0" cy="0" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+      nodes += `<text x="0" y="5" text-anchor="middle" font-size="16" font-weight="600" fill="${col}">${TS.esc(n.d)}</text>`;
       let sub = null, subCol = 'var(--mut)';
       if(weightMap && weightMap[n.d] !== undefined) sub = 'w=' + weightMap[n.d];
       else if(showBal){
@@ -152,11 +203,17 @@
         sub = 'bal ' + TS.fmtBal(b);
         if(Math.abs(b) > 1) subCol = 'var(--bad)';
       }
-      if(sub !== null) nodes += `<text x="${cx}" y="${cy + 35}" text-anchor="middle" font-size="12" fill="${subCol}">${TS.esc(sub)}</text>`;
-      if(tags[n.id]) nodes += `<text x="${cx}" y="${cy - R - 7}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ac)" stroke="var(--card)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${TS.esc(tags[n.id])}</text>`;
+      if(sub !== null) nodes += `<text x="0" y="35" text-anchor="middle" font-size="12" fill="${subCol}">${TS.esc(sub)}</text>`;
+      if(tags[n.id]) nodes += `<text x="0" y="${-R - 7}" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ac)" stroke="var(--card)" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${TS.esc(tags[n.id])}</text>`;
+      nodes += '</g>';
     })(t);
 
     el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${edges}${nodes}</svg>`;
+
+    /* предыдущая раскладка хранится на канве плеера; при смене шага узлы с тем же id плавно переезжают */
+    const cv = el.parentNode, prev = cv && cv._treePrev, cur = {W, pos:posNow};
+    if(cv){ cv._treePrev = cur; cv._tree = true; }
+    if(prev && !TS.motionOff() && typeof requestAnimationFrame === 'function') animateTree(el.firstChild, prev, cur);
   };
 
   /* ---------- Полоска ключей ---------- */
@@ -312,7 +369,7 @@
     let steps = [], cur = 0, timer = null;
 
     const api = {
-      setSteps(s){ steps = s || []; cur = 0; stop(); draw(); },
+      setSteps(s){ steps = s || []; cur = 0; canvas._treePrev = null; canvas._maxH = 0; canvas.style.minHeight = ''; stop(); draw(); },
       go, reset(){ go(0); },
       redraw: draw,
       stop,
@@ -352,9 +409,27 @@
       bRs.disabled = bPv.disabled = cur === 0;
       bNx.disabled = cur === steps.length - 1;
       bRs.disabled = bPv.disabled = cur === 0;
+      /* только для деревьев (renderBinary ставит canvas._tree): высота блока растёт без анимации,
+         чтобы нижняя вершина не обрезалась, а на последнем шаге плавно сжимается до итогового дерева */
+      const h0 = canvas.offsetHeight;
+      if(canvas._ha){ canvas._ha.cancel(); canvas._ha = null; }
+      canvas.style.minHeight = '';
+      canvas._tree = false;
       canvas.innerHTML = '';
       if(opts.render) opts.render(canvas, s, api);
       if(opts.onStep) opts.onStep(s, api);
+      if(canvas._tree){
+        const h1 = canvas.offsetHeight;
+        const last = cur === steps.length - 1;
+        const target = last ? h1 : Math.max(canvas._maxH || 0, h1);
+        canvas._maxH = target;
+        if(target > h1) canvas.style.minHeight = target + 'px';
+        if(last && h0 > target + 2 && canvas.animate && !(TS.motionOff && TS.motionOff())){
+          const an = canvas._ha = canvas.animate([{minHeight:h0 + 'px'}, {minHeight:target + 'px'}], {duration:380, easing:'cubic-bezier(.2,.8,.2,1)'});
+          const done = () => { if(canvas._ha === an) canvas._ha = null; };
+          an.onfinish = done; an.oncancel = done;
+        }
+      } else canvas._maxH = 0;
       requestAnimationFrame(() => {
         const extra = canvas.scrollWidth - canvas.clientWidth;
         if(extra > 8) canvas.scrollLeft = s.focus !== undefined ? Math.max(0, Math.min(extra, s.focus - canvas.clientWidth / 2)) : extra / 2;
