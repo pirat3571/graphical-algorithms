@@ -978,3 +978,10 @@ table.ctable td.out{background:var(--oksoft);box-shadow:inset 0 0 0 1.5px var(--
 .quiz-nudge>div{flex:1 1 220px;min-width:0}
 .quiz-nudge b{display:block;font-size:15px;color:var(--tx)}
 .quiz-nudge span{display:block;font-size:13.5px;color:var(--mut);line-height:1.45;margin-top:2px}
+/* ---------- Счётчики в блоке характеристик (когда открыт код): заголовок слева, числа справа от него ----------
+   Класс .num у чисел совпадал с полем-числом из форм (рамка, width:100%), поэтому числа прилипали к краю, а «+0» уезжал вниз. */
+body.pocket-open .algo-cell.cnt{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+.algo-cell.cnt b{margin-bottom:0}
+.algo-cell.cnt .cm{flex-wrap:nowrap;gap:2px 18px}
+.algo-cell.cnt .cm > span{display:inline-flex;align-items:baseline;gap:5px}
+.algo-cell.cnt .num{display:inline;width:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:visible;box-shadow:none}
